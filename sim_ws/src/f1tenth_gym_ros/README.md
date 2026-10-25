@@ -176,6 +176,8 @@ In addition to all topics in the single agent scenario, these topics are also av
 
 `/goal_pose`, `/goal_pose2`, `/goal_pose3`: These are the topics for resetting an opponent agent's pose. RViz's or Foxglove's 2D Goal Pose tool publishes to `/goal_pose` (first opponent).
 
+Reset poses must be in the `map` frame. The bridge ignores a reset in any other frame and logs a warning.
+
 # Keyboard Teleop
 
 The keyboard teleop node from `teleop_twist_keyboard` is also installed as part of the simulation's dependency. To enable keyboard teleop, set `kb_teleop` to `True` in `sim.yaml`. After launching the simulation, in another terminal, with ROS sourced, run:

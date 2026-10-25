@@ -527,18 +527,25 @@ class GymBridge(Node):
             self.drive_timer_callback()
             self.timer_callback()
 
+    def _reset_pose(self, header, pose):
+        """Return [x, y, yaw] of a reset request, or None unless it is in map."""
+        # Odometry and world transforms are in map; other frames would need TF.
+        if header.frame_id != 'map':
+            self.get_logger().warning(
+                f"Ignoring reset: expected frame 'map', got {header.frame_id!r}")
+            return None
+        q = pose.orientation
+        yaw = Rotation.from_quat([q.x, q.y, q.z, q.w]).as_euler('xyz')[2]
+        return [pose.position.x, pose.position.y, yaw]
+
     def ego_reset_callback(self, pose_msg):
         if self.sim_paused:
             return  # Skip stepping the sim if paused
 
-        rx = pose_msg.pose.pose.position.x
-        ry = pose_msg.pose.pose.position.y
-        rqx = pose_msg.pose.pose.orientation.x
-        rqy = pose_msg.pose.pose.orientation.y
-        rqz = pose_msg.pose.pose.orientation.z
-        rqw = pose_msg.pose.pose.orientation.w
-        rtheta = Rotation.from_quat([rqx, rqy, rqz, rqw]).as_euler('xyz')[2]
-        self.ego_pose = [rx, ry, rtheta]
+        pose = self._reset_pose(pose_msg.header, pose_msg.pose.pose)
+        if pose is None:
+            return
+        self.ego_pose = pose
         self.ego_requested_speed = 0.0
         self.ego_steer = 0.0
         self.env.reset(options={"poses": np.array(self._all_poses())})
@@ -548,14 +555,10 @@ class GymBridge(Node):
         if self.sim_paused:
             return  # Skip stepping the sim if paused
 
-        rx = pose_msg.pose.position.x
-        ry = pose_msg.pose.position.y
-        rqx = pose_msg.pose.orientation.x
-        rqy = pose_msg.pose.orientation.y
-        rqz = pose_msg.pose.orientation.z
-        rqw = pose_msg.pose.orientation.w
-        rtheta = Rotation.from_quat([rqx, rqy, rqz, rqw]).as_euler('xyz')[2]
-        self.opps[opp_index].pose = [rx, ry, rtheta]
+        pose = self._reset_pose(pose_msg.header, pose_msg.pose)
+        if pose is None:
+            return
+        self.opps[opp_index].pose = pose
         self.env.reset(options={"poses": np.array(self._all_poses())})
         self._update_sim_state()
 
