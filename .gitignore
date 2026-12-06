@@ -4,3 +4,4 @@ log/
 ip_update/
 .venv/
 *.desktop
+/.env
