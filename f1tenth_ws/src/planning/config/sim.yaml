@@ -8,7 +8,7 @@ occupancy_grid_planner:
     waypoints_topic: /planner/waypoints
     occupancy_threshold: 50
     allow_unknown: false
-    # Keep the 0.31 m wide car clear of walls; prefer extra room for turns and tracking.
+    # Keep the 0.30 m wide car clear of walls; prefer extra room for turns and tracking.
     inflation_radius: 0.20
     preferred_clearance: 0.50
     max_goal_search_radius: 1.50
@@ -21,7 +21,7 @@ pure_pursuit_follower:
     drive_topic: /drive
     control_rate: 20.0
     lookahead_distance: 0.8
-    wheelbase: 0.33
+    wheelbase: 0.31
     max_steering_angle: 0.4189
     desired_speed: 1.5
     min_speed: 0.8

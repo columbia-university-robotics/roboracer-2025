@@ -32,7 +32,7 @@ class PurePursuitFollower(Node):
         self.declare_parameter("drive_topic", "/drive")
         self.declare_parameter("control_rate", 20.0)
         self.declare_parameter("lookahead_distance", 1.2)
-        self.declare_parameter("wheelbase", 0.33)
+        self.declare_parameter("wheelbase", 0.31)
         self.declare_parameter("max_steering_angle", 0.4189)
         self.declare_parameter("desired_speed", 1.5)
         self.declare_parameter("min_speed", 0.8)

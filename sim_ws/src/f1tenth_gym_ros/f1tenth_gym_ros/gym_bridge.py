@@ -79,7 +79,7 @@ def opp_suffix(opp_index):
 # (0.102 m diameter at f1tenth size); the per-platform factors are the same
 # wheelbase ratios that xacro scales the meshes by.
 WHEEL_RADIUS = 0.051
-VEHICLE_MESH_SCALE = {'f1tenth': 1.0, 'f1fifth': 1.656456, 'fullscale': 7.449941}
+VEHICLE_MESH_SCALE = {'f1tenth': 0.31 / 0.3211675, 'f1fifth': 1.656456, 'fullscale': 7.449941}
 
 
 def _resolve_yaml_path(base_path: pathlib.Path) -> pathlib.Path:
