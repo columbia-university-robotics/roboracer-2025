@@ -4,14 +4,13 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    platform: linux/arm64
     init: true
     working_dir: /workspace
     volumes:
       - ./:/workspace
     ports:
       - "8081:8081"
-      - "8765:8765"
+      - "${ROBORACER_FOXGLOVE_PORT:-8765}:8765"
     stdin_open: true
     tty: true
     restart: unless-stopped

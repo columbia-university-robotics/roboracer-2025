@@ -31,6 +31,7 @@ install(
 install(
   PROGRAMS
     scripts/pose_relay.py
+    scripts/mapping_session.py
     scripts/print_scan.py
     scripts/test_setup.py
   DESTINATION lib/${PROJECT_NAME}

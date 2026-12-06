@@ -33,8 +33,12 @@ RUN apt-get update \
  && apt-get update \
  && apt-get upgrade -y \
  && apt-get install -y \
+    python3-scipy \
+    python3-tk \
     ros-dev-tools \
     ros-humble-ackermann-msgs \
+    ros-humble-action-tutorials-interfaces \
+    ros-humble-control-msgs \
     ros-humble-desktop \
     ros-humble-foxglove-bridge \
     ros-humble-nav2-amcl \
@@ -42,7 +46,12 @@ RUN apt-get update \
     ros-humble-nav2-lifecycle-manager \
     ros-humble-nav2-map-server \
     ros-humble-nav2-util \
+    ros-humble-robot-localization \
+    ros-humble-rosbridge-server \
+    ros-humble-serial-driver \
     ros-humble-slam-toolbox \
+    ros-humble-teleop-twist-keyboard \
+    ros-humble-urg-node \
     ros-humble-xacro \
  && rm -rf /var/lib/apt/lists/*
 
@@ -50,5 +59,10 @@ RUN echo "source /opt/ros/humble/setup.bash" >> /etc/bash.bashrc \
  && echo "source /opt/ros/humble/setup.bash" >> /root/.bashrc
 
 WORKDIR /workspace
+
+# serial_driver's CMake configuration requires Asio development packages.
+RUN apt-get update \
+ && apt-get install -y libasio-dev ros-humble-asio-cmake-module \
+ && rm -rf /var/lib/apt/lists/*
 
 CMD ["bash"]

@@ -18,6 +18,7 @@ from pathlib import Path
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction, LogInfo, IncludeLaunchDescription
+from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch_ros.actions import Node
@@ -118,6 +119,7 @@ def generate_launch_description_from_context(context):
             PythonLaunchDescriptionSource(
                 os.path.join(get_package_share_directory('nav2_bringup'), 'launch', 'navigation_launch.py')
             ),
+            condition=IfCondition(LaunchConfiguration('enable_navigation')),
         )
         nodes_to_launch.append(navigation_launch)
     
@@ -237,5 +239,9 @@ def generate_launch_description():
         mode_arg,
         map_file_arg,
         enable_rviz_arg,
+        DeclareLaunchArgument(
+            'enable_navigation', default_value='true',
+            description='Start Nav2 navigation in mapping mode.',
+        ),
         launch_nodes
     ])

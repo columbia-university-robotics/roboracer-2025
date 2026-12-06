@@ -83,12 +83,16 @@ def _launch_setup(context, *args, **kwargs):
         raise RuntimeError(f'num_agent must be at least 1, got {num_agent}.')
     teleop = config_dict['bridge']['ros__parameters']['kb_teleop']
     use_sim_time = config_dict['bridge']['ros__parameters']['use_sim_time']
+    map_path = LaunchConfiguration('map_path').perform(context)
+    if not map_path:
+        map_path = config_dict['bridge']['ros__parameters']['map_path']
 
     bridge_node = Node(
         package='f1tenth_gym_ros',
         executable='gym_bridge',
         name='bridge',
         parameters=[config, {
+            'map_path': map_path,
             'num_agent': num_agent,  # after config so that num_agent:= works
             'use_sim_time': False,  # Always use real time for the bridge node
             'use_sim_time_bridge': use_sim_time, # Whether to internally use and publish sim time
@@ -102,6 +106,7 @@ def _launch_setup(context, *args, **kwargs):
     foxglove_port = LaunchConfiguration('foxglove_port')
     foxglove_app_url = LaunchConfiguration('foxglove_app_url')
     open_foxglove = LaunchConfiguration('open_foxglove')
+    start_foxglove_bridge = LaunchConfiguration('start_foxglove_bridge')
     foxglove_target = LaunchConfiguration('foxglove_target')
     foxglove_open_url = LaunchConfiguration('foxglove_open_url')
     foxglove_ws_url_parts = ['ws://', foxglove_host, ':', foxglove_port]
@@ -112,6 +117,7 @@ def _launch_setup(context, *args, **kwargs):
         executable='foxglove_bridge',
         name='foxglove_bridge',
         parameters=[{'port': foxglove_port}],
+        condition=IfCondition(start_foxglove_bridge),
         output='screen',
     )
     foxglove_open = ExecuteProcess(
@@ -125,7 +131,6 @@ def _launch_setup(context, *args, **kwargs):
     foxglove_layout_log = LogInfo(msg=['\033[34mFoxglove layout: ', foxglove_layout, '\033[0m'])
 
     # Create custom yaml file for map server by copying the original yaml file and scaling the resolution.
-    map_path = config_dict['bridge']['ros__parameters']['map_path']
     map_yaml_path = _resolve_map_yaml_path(map_path, package_share)
     with open(map_yaml_path, 'r') as file:
         map_yaml = yaml.safe_load(file)
@@ -274,6 +279,20 @@ def generate_launch_description():
             'config',
             default_value='sim.yaml',
             description='Sim config: a file name in config/, or an absolute path.',
+        )
+    )
+    ld.add_action(
+        DeclareLaunchArgument(
+            'map_path',
+            default_value='',
+            description='Map path or built-in track name. Empty uses the sim config.',
+        )
+    )
+    ld.add_action(
+        DeclareLaunchArgument(
+            'start_foxglove_bridge',
+            default_value='true',
+            description='Whether to start the Foxglove bridge.',
         )
     )
     ld.add_action(

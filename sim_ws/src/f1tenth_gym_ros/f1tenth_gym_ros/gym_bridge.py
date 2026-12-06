@@ -25,6 +25,7 @@ import pathlib
 from functools import partial
 
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rosgraph_msgs.msg import Clock
 from std_msgs.msg import Bool
@@ -412,6 +413,8 @@ class GymBridge(Node):
         # publishers
         self.ego_scan_pub = self.create_publisher(LaserScan, ego_scan_topic, 10)
         self.ego_odom_pub = self.create_publisher(Odometry, ego_odom_topic, 10)
+        self.localization_pose_pub = self.create_publisher(
+            PoseWithCovarianceStamped, '/localization/pose', 10)
         self.ego_collision_pub = self.create_publisher(
             Bool, self.ego_namespace + '/collision', 10)
         self.ego_drive_published = False
@@ -697,6 +700,10 @@ class GymBridge(Node):
     def _publish_odom(self, ts):
         ego_odom = self._make_odom_msg(ts, self.ego_namespace, self.ego_pose, self.ego_speed)
         self.ego_odom_pub.publish(ego_odom)
+        localization_pose = PoseWithCovarianceStamped()
+        localization_pose.header = ego_odom.header
+        localization_pose.pose = ego_odom.pose
+        self.localization_pose_pub.publish(localization_pose)
 
         for opp in self.opps:
             opp_odom = self._make_odom_msg(ts, opp.namespace, opp.pose, opp.speed)
@@ -769,7 +776,13 @@ class GymBridge(Node):
 def main(args=None):
     rclpy.init(args=args)
     gym_bridge = GymBridge()
-    rclpy.spin(gym_bridge)
+    try:
+        rclpy.spin(gym_bridge)
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        gym_bridge.destroy_node()
+        rclpy.try_shutdown()
 
 if __name__ == '__main__':
     main()

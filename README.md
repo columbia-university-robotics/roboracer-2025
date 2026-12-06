@@ -64,39 +64,83 @@ Lower-level motion topics still exist and are intentionally separate from the au
 - real car: `/odom`
 - sim: `/ego_racecar/odom`
 
-## Build
+## Development setup
 
-Build each workspace from its own root:
+From the repository root, build and start the Ubuntu 22.04 container with ROS 2 Humble.
+Docker uses the host architecture by default.
 
 ```bash
-cd ~/Desktop/f1tenth_ws
+docker compose up -d --build ubuntu
+```
+
+The simulator command installs the bundled Gym into `sim_ws/.venv`, builds the simulation workspace, and serves the planner at [http://localhost:8081](http://localhost:8081).
+
+```bash
+./scripts/pathplanning_sim.sh --runtime docker --map maps/Spielberg
+```
+
+Open a development shell with `docker compose exec ubuntu bash`.
+The repository is mounted at `/workspace`.
+Build the hardware workspace inside that shell, or from the corresponding repository directory on a native ROS 2 Humble installation.
+
+```bash
+cd f1tenth_ws
 source /opt/ros/humble/setup.bash
 colcon build
 ```
 
-```bash
-cd ~/Desktop/sim_ws
-source /opt/ros/humble/setup.bash
-colcon build
-```
-
-If you change Python or C++ code, rebuild the affected workspace. If you only change launch or YAML files, relaunching is usually enough.
+Rebuild the affected workspace after editing its source or installed configuration.
+Run `docker compose stop ubuntu` from the host to stop the container.
+If the real-car SSH tunnel needs local port 8765, set `ROBORACER_FOXGLOVE_PORT=8766` in the repository-root `.env` file and run `docker compose up -d ubuntu` to apply it.
+Connect local simulator Foxglove sessions to `ws://localhost:8766` with that setting.
 
 ## Common workflows
+
+Run each command from the repository root unless you are already in the indicated workspace.
 
 Bring up the real car stack:
 
 ```bash
-cd ~/Desktop/f1tenth_ws
+cd f1tenth_ws
 source /opt/ros/humble/setup.bash
 source install/setup.bash
 ros2 launch f1tenth_stack bringup_launch.py
 ```
 
-Run mapping on the real car:
+### Record a map
+
+The robot needs tmux and a checkout of this repository with the hardware workspace built.
+If tmux is missing, install it on the robot with `sudo apt install tmux`.
+After updating the robot checkout, source ROS 2 Humble and run `colcon build --packages-up-to localization` from `f1tenth_ws` on the robot.
+Connect the controller to the robot before starting.
+From the repository root on your laptop, run the command below with the robot's hostname or IP.
 
 ```bash
-cd ~/Desktop/f1tenth_ws
+./scripts/mapping.sh --robot ROBOT_IP
+```
+
+The script logs in as `curc` by default and expects the checkout at `~/Desktop/roboracer-2025` on the robot.
+Use `--robot USER@HOST` for a different account or `--robot-repo PATH` for a different checkout.
+To start from a shell already on the robot, run `./scripts/mapping.sh`.
+
+Wait for **Ready to map**, then drive with the controller.
+Stop the car and press Enter to save the timestamped YAML and PGM files in the robot's `~/maps` and shut down the session.
+If saving fails, the session stays open for a retry.
+Ctrl+C stops the session without saving.
+
+The robot runs the session in tmux, so closing the laptop terminal or losing Wi-Fi leaves mapping running.
+Press Ctrl+B then D to detach deliberately, and rerun the same command to reconnect.
+The terminal reports which inputs it is waiting for and where the robot's launch log is stored.
+
+Pass `--foxglove` when starting a new session to enable the bridge and forward its port over SSH.
+Run the same command with the flag after reconnecting to restore the tunnel.
+The laptop command prints the Foxglove WebSocket address.
+Use `--foxglove-port PORT` if the default local port 8765 is already in use.
+
+To launch only the mapping stack from a sourced robot workspace, use the underlying ROS command.
+
+```bash
+cd f1tenth_ws
 source /opt/ros/humble/setup.bash
 source install/setup.bash
 ros2 launch localization mapping.launch.py mode:=mapping
@@ -105,17 +149,18 @@ ros2 launch localization mapping.launch.py mode:=mapping
 Run map-based localization on the real car:
 
 ```bash
-cd ~/Desktop/f1tenth_ws
+cd f1tenth_ws
 source /opt/ros/humble/setup.bash
 source install/setup.bash
 ros2 launch localization mapping.launch.py mode:=localization map_file:=maps/map_1761949489.yaml
 ```
 
-Run the simulator:
+Run the simulator directly in the environment where `pathplanning_sim.sh` built it:
 
 ```bash
-cd ~/Desktop/sim_ws
+cd sim_ws
 source /opt/ros/humble/setup.bash
+source .venv/bin/activate
 source install/setup.bash
 ros2 launch f1tenth_gym_ros gym_bridge_launch.py
 ```
