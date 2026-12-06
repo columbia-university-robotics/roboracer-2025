@@ -37,6 +37,7 @@ import typing
 
 import rclpy
 from rclpy.action import ActionClient
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.parameter import PARAMETER_SEPARATOR_STRING
 from rosidl_runtime_py import set_message_fields
@@ -156,11 +157,24 @@ class JoyTeleopTopicCommand(JoyTeleopCommand):
         # publish if an activation happens.  This is typically used to take joystick analog data
         # and republish it as a cmd_vel.  It is mutually exclusive with a 'message_value'.
         self.axis_mappings = {}
+        self.armed_trigger_mappings: typing.Set[str] = set()
         if 'axis_mappings' in config:
             self.axis_mappings = config['axis_mappings']
             # Now check that the mappings have all of the required configuration.
             for mapping, values in self.axis_mappings.items():
-                if 'axis' not in values and 'button' not in values and 'value' not in values:
+                if 'trigger_axes' in values:
+                    axes = values['trigger_axes']
+                    if (not isinstance(axes, (list, tuple)) or len(axes) != 2 or
+                            axes[0] == axes[1] or
+                            any(type(axis) is not int or axis < 0 for axis in axes)):
+                        raise JoyTeleopException(
+                            f"Trigger mapping '{mapping}' requires two distinct axis indices")
+                    if 'scale' not in values:
+                        raise JoyTeleopException(f"Trigger mapping '{mapping}' requires a scale")
+                    if {'axis', 'button', 'value'}.intersection(values):
+                        raise JoyTeleopException(
+                            f"Trigger mapping '{mapping}' cannot also map an axis, button or value")
+                elif 'axis' not in values and 'button' not in values and 'value' not in values:
                     raise JoyTeleopException("Axis mapping for '{}' must have an axis, button, "
                                              'or value'.format(name))
 
@@ -187,6 +201,29 @@ class JoyTeleopTopicCommand(JoyTeleopCommand):
 
         self.pub = node.create_publisher(self.topic_type, config['topic_name'], qos)
 
+    def trigger_value(self, mapping: str, values: dict, joy: sensor_msgs.msg.Joy) -> float:
+        forward_axis, reverse_axis = values['trigger_axes']
+        if max(forward_axis, reverse_axis) >= len(joy.axes):
+            self.armed_trigger_mappings.discard(mapping)
+            return 0.0
+
+        forward = joy.axes[forward_axis]
+        reverse = joy.axes[reverse_axis]
+        if not (-1.0 <= forward <= 1.0 and -1.0 <= reverse <= 1.0):
+            self.armed_trigger_mappings.discard(mapping)
+            return 0.0
+
+        # ROS joy reports a released trigger at +1 and a full press at -1.
+        release_threshold = 0.9
+        if mapping not in self.armed_trigger_mappings:
+            if min(forward, reverse) >= release_threshold:
+                self.armed_trigger_mappings.add(mapping)
+            return 0.0
+
+        forward_travel = max(0.0, release_threshold - forward)
+        reverse_travel = max(0.0, release_threshold - reverse)
+        return (forward_travel - reverse_travel) / (1.0 + release_threshold) * values['scale']
+
     def run(self, node: Node, joy_state: sensor_msgs.msg.Joy) -> None:
         # The logic for responding to this joystick press is:
         # 1.  Save off the current state of active.
@@ -201,6 +238,7 @@ class JoyTeleopTopicCommand(JoyTeleopCommand):
         last_active = self.active
         self.update_active_from_buttons_and_axes(joy_state)
         if not self.active:
+            self.armed_trigger_mappings.clear()
             return
         if self.msg_value is not None and last_active == self.active:
             return
@@ -213,7 +251,9 @@ class JoyTeleopTopicCommand(JoyTeleopCommand):
             msg = self.topic_type()
 
             for mapping, values in self.axis_mappings.items():
-                if 'axis' in values:
+                if 'trigger_axes' in values:
+                    val = self.trigger_value(mapping, values, joy_state)
+                elif 'axis' in values:
                     if len(joy_state.axes) > values['axis']:
                         val = joy_state.axes[values['axis']] * values.get('scale', 1.0) + \
                             values.get('offset', 0.0)
@@ -420,9 +460,9 @@ def main(args=None):
     try:
         rclpy.spin(node)
     except JoyTeleopException as e:
-        node.get_logger().error(e.message)
-    except KeyboardInterrupt:
+        node.get_logger().error(str(e))
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
-
-    node.destroy_node()
-    rclpy.shutdown()
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()

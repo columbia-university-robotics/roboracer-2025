@@ -93,6 +93,13 @@ source install/setup.bash
 ros2 launch f1tenth_stack bringup_launch.py
 ```
 
+For manual driving, hold the existing enable button with both triggers released before applying throttle.
+R2 requests forward speed, L2 requests reverse speed, and the right stick still steers.
+The throttle uses the difference between the two trigger positions and retains the existing 0.6 m/s command limit.
+Before driving, verify the default DualShock 4 mapping in `/joy`: R2 is axis 5, L2 is axis 2, and right-stick horizontal is axis 3.
+The triggers should read +1 when released and -1 at full press.
+If your controller exposes different indices, update `trigger_axes` and the steering `axis` under `human_control.axis_mappings` in the joystick configuration.
+
 Run mapping on the real car:
 
 ```bash
