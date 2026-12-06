@@ -32,6 +32,8 @@
 # ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
+import time
+
 import geometry_msgs.msg
 from joy_teleop_testing_common import generate_joy_test_description, TestJoyTeleop
 import pytest
@@ -48,6 +50,8 @@ def generate_test_description():
     parameters['twist.axis_mappings.linear-x.axis'] = 1
     parameters['twist.axis_mappings.linear-x.scale'] = 0.8
     parameters['twist.axis_mappings.linear-x.offset'] = 0.0
+    parameters['twist.axis_mappings.linear-y.trigger_axes'] = [5, 4]
+    parameters['twist.axis_mappings.linear-y.scale'] = 0.6
     parameters['twist.axis_mappings.angular-z.axis'] = 3
     parameters['twist.axis_mappings.angular-z.scale'] = 0.5
     parameters['twist.axis_mappings.angular-z.offset'] = 0.0
@@ -120,3 +124,33 @@ class TestJoyTeleopTopicAxisMappings(TestJoyTeleop):
         finally:
             # Cleanup
             self.node.destroy_subscription(twist_subscriber)
+
+    def test_trigger_throttle(self):
+        self.publish_from_timer = False
+        received = []
+        subscriber = self.node.create_subscription(
+            geometry_msgs.msg.Twist, '/cmd_vel', received.append, 10)
+        try:
+            deadline = time.monotonic() + 5.0
+            while not self.joy_publisher.get_subscription_count():
+                self.assertLess(time.monotonic(), deadline, 'Joystick subscription not discovered')
+                self.executor.spin_once(0.05)
+
+            self.joy_msg.buttons = [0, 0, 1]
+            for forward, reverse, expected in (
+                (-1.0, 0.0, 0.0),
+                (1.0, 1.0, 0.0),
+                (-1.0, 1.0, 0.6),
+                (1.0, -1.0, -0.6),
+                (-1.0, -1.0, 0.0),
+            ):
+                self.joy_msg.axes = [0.0, 0.0, 0.0, 0.0, reverse, forward]
+                received.clear()
+                deadline = time.monotonic() + 5.0
+                while not received:
+                    self.assertLess(time.monotonic(), deadline, 'No throttle command received')
+                    self.joy_publisher.publish(self.joy_msg)
+                    self.executor.spin_once(0.05)
+                self.assertAlmostEqual(received[-1].linear.y, expected)
+        finally:
+            self.node.destroy_subscription(subscriber)
