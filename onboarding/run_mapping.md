@@ -1,12 +1,22 @@
 # Drive and build a live map
 
-This guide starts the car, connects a PS4 controller, runs SLAM Toolbox, and displays the live map in Foxglove.
+This guide starts the car, connects a PS4 controller, runs SLAM Toolbox, displays the live map in Foxglove, and saves it on the robot.
 Use the current robot IP from the gist linked in [SSH access](ssh-access.md).
+
+Use these terminals throughout the session.
+
+| Terminal | What runs there |
+| --- | --- |
+| 1 | Robot SSH session for controller setup and hardware bringup |
+| 2 | Robot SSH session for the odometry check and SLAM Toolbox |
+| 3 | Laptop terminal for the Foxglove SSH tunnel and bridge |
+| 4 | Robot SSH session for saving the map while SLAM is still running |
 
 ## 1. Connect the PS4 controller to the robot
 
-Pair the controller to the robot's Bluetooth adapter, not to your laptop.
-In an SSH terminal on the robot, run:
+Use the robot's Bluetooth adapter to pair the controller.
+If the controller is already connected, proceed to hardware bringup.
+In robot SSH terminal 1, run:
 
 ```bash
 bluetoothctl
@@ -46,8 +56,8 @@ If needed, verify Linux receives stick/button changes with `sudo jstest /dev/inp
 
 ## 2. Start the hardware bringup once
 
-Do not run a second bringup alongside an existing one; both may try to use the VESC.
-Stop any old bringup with Ctrl+C, then use robot SSH terminal 0:
+Reuse the existing bringup if it is already running.
+Otherwise, start it in robot SSH terminal 1:
 
 ```bash
 cd ~/Desktop/roboracer-2025/f1tenth_ws
@@ -57,14 +67,20 @@ ros2 launch f1tenth_stack bringup_launch.py
 ```
 
 Leave it running.
-Confirm ROS sees the controller from another sourced robot terminal:
+Confirm ROS sees the controller from robot SSH terminal 2 after sourcing ROS.
+
+```bash
+source /opt/ros/humble/setup.bash
+```
+
+Run both checks:
 
 ```bash
 ros2 run joy joy_enumerate_devices
 ros2 topic echo /joy
 ```
 
-Move a stick and press buttons; `/joy` messages should change.
+Move a stick and press buttons to confirm that `/joy` messages change.
 Stop the echo with Ctrl+C.
 On this car, the launch-started joystick node did not publish even though Linux could read the controller.
 Running `ros2 run joy joy_node --ros-args -p device_id:=0` made `/joy` work.
@@ -76,7 +92,7 @@ If the enumerator stays empty, check Bluetooth is connected and `js0` exists bef
 ## 3. Initialize odometry before mapping
 
 Without a controller input, odometry may wait for its first steering command.
-In another robot SSH terminal, send the configured steering-center value.
+In robot SSH terminal 2, send the configured steering-center value.
 This sets steering and sends no throttle command:
 
 ```bash
@@ -98,33 +114,35 @@ In robot SSH terminal 2, start SLAM Toolbox:
 cd ~/Desktop/roboracer-2025/f1tenth_ws
 source /opt/ros/humble/setup.bash
 source install/setup.bash
-ros2 launch localization mapping.launch.py mode:=mapping
+ros2 launch localization mapping.launch.py mode:=mapping enable_rviz:=false
 ```
 
-For Foxglove-only viewing, append `enable_rviz:=false` to avoid starting RViz.
+Omit `enable_rviz:=false` if you also want RViz.
 This launch also starts Nav2 navigation and the localization pose relay.
 Leave it running and allow about 10 seconds for the initial map.
 
 ## 5. Connect Foxglove
 
-Start the bridge in another robot SSH terminal unless it is already running:
+From laptop terminal 3, replace `ROBOT_IP` with the current robot IP and open an SSH session with port forwarding.
+
+```bash
+ssh -o ExitOnForwardFailure=yes -L 8765:localhost:8765 curc@ROBOT_IP
+```
+
+If local port 8765 is already in use, change the first port in `-L` to a free local port, such as 8767, and use that same local port in Foxglove.
+The second port is the robot's Foxglove port.
+
+In that SSH session, start the robot's bridge if it is not already running.
 
 ```bash
 source /opt/ros/humble/setup.bash
-source ~/Desktop/roboracer-2025/f1tenth_ws/install/setup.bash
 ros2 launch foxglove_bridge foxglove_bridge_launch.xml
 ```
 
-In a local WSL terminal on your laptop, replace `ROBOT_IP` with the current robot IP:
-
-```bash
-ssh -N -L 8765:localhost:8765 curc@ROBOT_IP
-```
-
-Leave the bridge and tunnel terminals open.
+Leave terminal 3 open to keep the tunnel active.
 In [Foxglove](https://app.foxglove.dev), open a Foxglove WebSocket connection to `ws://localhost:8765`.
 Add a 3D panel, set its display frame to `map`, and enable `/map` and `/scan`.
-Use a top-down view and zoom out to see the surrounding walls.
+Use a top-down view, zoom out to see the surrounding walls, and confirm the map appears before driving.
 
 ## 6. Drive slowly to extend the map
 
@@ -144,6 +162,23 @@ Do not assume `buttons[4]` is L1 because button ordering depends on the controll
 SLAM Toolbox uses LiDAR scans plus odometry/TF to place them in the map.
 The current config sets `minimum_travel_distance: 0.5` m and `minimum_travel_heading: 0.5` rad, so drive at least that far or turn enough for SLAM to accept additional scans.
 `map_update_interval: 5.0` controls map publication cadence; a fresh timestamp alone does not mean occupancy cells changed.
+
+## 7. Save the map
+
+When the map covers the area you need, stop the car and keep the mapping launch running in terminal 2.
+Open robot SSH terminal 4 and save the map there.
+The timestamp gives each map a separate filename.
+
+```bash
+source /opt/ros/humble/setup.bash
+mkdir -p ~/maps
+map="$HOME/maps/map_$(date +%Y%m%d_%H%M%S)"
+ros2 run nav2_map_server map_saver_cli -f "$map" && ls -lh "$map".*
+```
+
+Confirm the YAML and image are present in `~/maps` on the robot before stopping the mapping launch.
+Keep both files together when copying the occupancy map for localization.
+Continuing the same SLAM session requires saving the pose graph separately.
 
 ## If the map frame or map is missing
 
@@ -171,15 +206,3 @@ timeout 10s ros2 topic echo /map --once --field info \
 ```
 
 If `/map` exists but Foxglove has no `map` frame, refresh the connection after confirming `map → odom` is present in `/tf`.
-
-## Save the map
-
-Before stopping SLAM, run in another sourced robot terminal:
-
-```bash
-mkdir -p ~/maps
-ros2 run nav2_map_server map_saver_cli -f ~/maps/my_map
-```
-
-This saves the occupancy map image and YAML for later localization, not the SLAM pose graph for continuing a mapping session.
-Choose a new filename for each map you want to keep.
