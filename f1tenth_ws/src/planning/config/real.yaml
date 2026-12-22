@@ -8,7 +8,6 @@ occupancy_grid_planner:
     occupancy_threshold: 50
     allow_unknown: false
     inflation_radius: 0.20
-    goal_tolerance: 0.25
     max_goal_search_radius: 1.50
     waypoint_spacing: 0.50
 

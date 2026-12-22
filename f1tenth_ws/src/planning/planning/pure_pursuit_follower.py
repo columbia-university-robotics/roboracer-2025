@@ -1,11 +1,12 @@
 import math
 
-import rclpy
 from ackermann_msgs.msg import AckermannDriveStamped
 from geometry_msgs.msg import PoseWithCovarianceStamped
 from nav_msgs.msg import Path
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
+
+from planning.runtime import run_node
 
 
 def yaw_from_quaternion(q) -> float:
@@ -40,6 +41,8 @@ class PurePursuitFollower(Node):
         self.declare_parameter("stop_at_goal", True)
 
         self.current_pose = None
+        self.pose_frame = ""
+        self.path_frame = ""
         self.current_yaw = 0.0
         self.current_path = []
         self.target_index = 0
@@ -79,16 +82,25 @@ class PurePursuitFollower(Node):
         )
 
     def pose_callback(self, msg: PoseWithCovarianceStamped) -> None:
+        self.pose_frame = msg.header.frame_id
         self.current_pose = msg.pose.pose.position
         self.current_yaw = yaw_from_quaternion(msg.pose.pose.orientation)
 
     def path_callback(self, msg: Path) -> None:
+        self.path_frame = msg.header.frame_id
         self.current_path = [(pose.pose.position.x, pose.pose.position.y) for pose in msg.poses]
         self.target_index = 0
+        if not self.current_path:
+            self.publish_drive(0.0, 0.0)
         self.get_logger().info(f"Received new path with {len(self.current_path)} poses.")
 
     def control_callback(self) -> None:
         if self.current_pose is None or not self.current_path:
+            return
+        if not self.path_frame or self.pose_frame != self.path_frame:
+            self.get_logger().warning("Stopping: localization and path frames do not match.")
+            self.current_path.clear()
+            self.publish_drive(0.0, 0.0)
             return
 
         current_xy = (self.current_pose.x, self.current_pose.y)
@@ -127,12 +139,8 @@ class PurePursuitFollower(Node):
 
     def find_target_index(self, current_xy: tuple[float, float]) -> int:
         lookahead = float(self.get_parameter("lookahead_distance").value)
-        nearest_index = min(
-            range(len(self.current_path)),
-            key=lambda i: math.dist(current_xy, self.current_path[i]),
-        )
-
-        target_index = nearest_index
+        # A previously passed waypoint may still be the nearest on a long straight.
+        target_index = self.target_index
         while (
             target_index + 1 < len(self.current_path)
             and math.dist(current_xy, self.current_path[target_index]) < lookahead
@@ -149,11 +157,7 @@ class PurePursuitFollower(Node):
 
 
 def main(args=None) -> None:
-    rclpy.init(args=args)
-    node = PurePursuitFollower()
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
+    run_node(PurePursuitFollower, args)
 
 
 if __name__ == "__main__":

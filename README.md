@@ -55,7 +55,7 @@ Both real and simulated flows publish that same topic:
   - SLAM Toolbox mapping mode publishes `/pose`, which `localization` relays to `/localization/pose`
   - AMCL localization mode publishes `/amcl_pose`, which `localization` relays to `/localization/pose`
 - simulation:
-  - `f1tenth_gym_ros` publishes the exact ground-truth map pose directly to `/localization/pose`
+  - `sim_ws/roboracer-start/sim_pose_adapter.py` copies the simulator's exact ground-truth map pose from `/ego_racecar/odom` to `/localization/pose`; both `scripts/pathplanning_sim.sh` and `sim_ws/roboracer-start/run_sim.sh` start it
 
 `planning` subscribes to `/localization/pose` in both workspaces, so planning code does not need separate real/sim pose topic names anymore.
 
@@ -63,6 +63,27 @@ Lower-level motion topics still exist and are intentionally separate from the au
 
 - real car: `/odom`
 - sim: `/ego_racecar/odom`
+
+## Setup
+
+Everything targets ROS 2 Humble on Ubuntu 22.04. On an Ubuntu 22.04 machine, install ROS 2 Humble natively. On any other host (macOS, other Linux distributions), use the Docker image in this repo; it builds for the host's CPU architecture and already contains every system dependency of both workspaces:
+
+```bash
+docker compose up -d --build ubuntu   # build the image and start the container
+docker compose exec ubuntu bash       # shell with ROS sourced; the repo is mounted at /workspace
+```
+
+Inside the container the workspaces are `/workspace/f1tenth_ws` and `/workspace/sim_ws`. On a Linux host the container runs as root, so `build/`, `install/`, `log/`, and `.venv/` come out root-owned; delete them from inside the container.
+
+The simulator imports `f1tenth_gym` from a venv in `sim_ws` (`scripts/pathplanning_sim.sh` creates it automatically when it is missing):
+
+```bash
+cd sim_ws
+python3 -m venv --system-site-packages .venv
+source .venv/bin/activate
+python -m pip install -U pip
+python -m pip install -e src/f1tenth_gym_ros/f1tenth_gym
+```
 
 ## Build
 
@@ -77,6 +98,7 @@ colcon build
 ```bash
 cd ~/Desktop/sim_ws
 source /opt/ros/humble/setup.bash
+source .venv/bin/activate
 colcon build
 ```
 
@@ -116,6 +138,7 @@ Run the simulator:
 ```bash
 cd ~/Desktop/sim_ws
 source /opt/ros/humble/setup.bash
+source .venv/bin/activate
 source install/setup.bash
 ros2 launch f1tenth_gym_ros gym_bridge_launch.py
 ```
@@ -128,11 +151,28 @@ ros2 launch planning planning.launch.py
 
 The planner package includes both `config/real.yaml` and `config/sim.yaml`. Both consume `/localization/pose`, so the same launch flow works in either workspace unless you explicitly override `config_file`.
 
-Run lightweight map-based pathplanning in sim with the browser UI instead of Foxglove:
+Run the simulator, planner, follower, web UI and Foxglove bridge together:
 
 ```bash
 ./scripts/pathplanning_sim.sh --map Spielberg
+# Or open Foxglove instead of the planner UI:
+./scripts/pathplanning_sim.sh --map Spielberg --foxglove
 ```
+
+Run **one** of these commands, not both. Both views use the same car. Click the track in
+[Planner UI](http://localhost:8081) or [open Foxglove](https://app.foxglove.dev/~/view?ds=foxglove-websocket&ds.url=ws%3A%2F%2Flocalhost%3A8765)
+(`ws://localhost:8765`). With Docker the bridge is only exposed on this computer.
+Press Ctrl+C to stop. Use `--no-open-browser` to reuse existing tabs.
+Spielberg starts at `(0, 0)` facing down and left along the straight. Try a first
+goal near `(-4, -1.1)`. Set `map_start_poses` in `sim_ws/src/f1tenth_gym_ros/config/sim.yaml`
+to give another track its own start instead of the Levine default.
+
+For Foxglove, use **Layouts → Import from file** once and choose
+[`RoboRacer.json`](sim_ws/src/f1tenth_gym_ros/config/foxglove/RoboRacer.json).
+It sets both frames to `map`. Use **2D pose** to drag a goal on the track
+(`/planner/goal_pose`); **2D pose estimate** resets the car (`/initialpose`).
+To always select a saved layout with `--foxglove`, set `ROBORACER_FOXGLOVE_LAYOUT_ID`
+to the `layoutId` value in the Foxglove address bar.
 
 Run the same lightweight UI against the real-car localization/planning stack:
 

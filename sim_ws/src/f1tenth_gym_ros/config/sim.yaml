@@ -67,6 +67,11 @@ bridge:
     sy: 0.0
     stheta: 0.0
 
+    # Map-specific ego starts in unscaled meters and radians, keyed by map name.
+    # Spielberg's centerline starts at the origin and heads southwest.
+    map_start_poses:
+      Spielberg: [0.0, 0.0, -2.878985]
+
     # Poses for 3 opponents below; add sx4/sy4/stheta4 and so on to race more.
 
     # opp 1 starting pose on map

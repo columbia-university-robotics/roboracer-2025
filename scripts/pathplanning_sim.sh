@@ -15,7 +15,8 @@ Options:
   --planner-config <file>  Optional planner YAML override.
   --runtime <mode>         Choose `auto`, `native`, or `docker` runtime.
   --no-build               Skip colcon build before launch.
-  --no-open-browser        Do not auto-open the planner UI in a browser.
+  --foxglove               Open Foxglove instead of the planner UI. Both stay available.
+  --no-open-browser        Do not auto-open a browser.
   -h, --help               Show this help text.
 EOF
 }
@@ -25,6 +26,11 @@ PLANNER_CONFIG=""
 RUNTIME_OVERRIDE="${ROBORACER_RUNTIME:-auto}"
 DO_BUILD=1
 OPEN_BROWSER=1
+BROWSER_URL="$WEB_UI_URL"
+FOXGLOVE_URL="https://app.foxglove.dev/~/view?ds=foxglove-websocket&ds.url=ws%3A%2F%2Flocalhost%3A8765"
+if [[ -n "${ROBORACER_FOXGLOVE_LAYOUT_ID:-}" ]]; then
+  FOXGLOVE_URL+="&layoutId=${ROBORACER_FOXGLOVE_LAYOUT_ID}"
+fi
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -42,6 +48,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --no-build)
       DO_BUILD=0
+      shift
+      ;;
+    --foxglove)
+      BROWSER_URL="$FOXGLOVE_URL"
       shift
       ;;
     --no-open-browser)
@@ -67,7 +77,8 @@ if [[ -z "$MAP" ]]; then
 fi
 
 select_runtime "$RUNTIME_OVERRIDE"
-maybe_open_browser "$OPEN_BROWSER"
+printf 'Planner UI: %s\nFoxglove: %s\n' "$WEB_UI_URL" "$FOXGLOVE_URL"
+maybe_open_browser "$OPEN_BROWSER" "$BROWSER_URL"
 
 SIM_WORKSPACE_ROOT="$(workspace_root_for_runtime "sim_ws")"
 SIM_VENV_ROOT="${SIM_WORKSPACE_ROOT}/.venv"
@@ -79,7 +90,9 @@ SIM_PREPARE_COMMAND="if [[ ! -d $(quote_for_bash "$SIM_VENV_ROOT") ]]; then pyth
 SIM_PREPARE_COMMAND+=" && ${SIM_VENV_ACTIVATE_COMMAND}"
 SIM_PREPARE_COMMAND+=" && if ! python -m pip show f1tenth_gym >/dev/null 2>&1; then ${SIM_GYM_INSTALL_COMMAND}; fi"
 BUILD_COMMAND="colcon build --packages-select f1tenth_gym_ros planning planner_web_ui"
-LAUNCH_COMMAND="ros2 launch planner_web_ui sim_pathplanning.launch.py map:=$(quote_for_bash "$(runtime_path "$MAP")") web_port:=8081"
+# Run the launch file in the venv too: the system ros2 shebang cannot import gym tracks.
+LAUNCH_COMMAND="python3 \"\$(command -v ros2)\" launch planner_web_ui sim_pathplanning.launch.py map:=$(quote_for_bash "$(runtime_path "$MAP")") web_port:=8081"
+LAUNCH_COMMAND+=" pose_adapter:=$(quote_for_bash "${SIM_WORKSPACE_ROOT}/roboracer-start/sim_pose_adapter.py")"
 
 if [[ -n "$PLANNER_CONFIG" ]]; then
   LAUNCH_COMMAND+=" planner_config:=$(quote_for_bash "$(runtime_path "$PLANNER_CONFIG")")"

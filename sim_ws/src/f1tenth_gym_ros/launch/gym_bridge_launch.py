@@ -77,12 +77,25 @@ def _launch_setup(context, *args, **kwargs):
         config = os.path.join(package_share, 'config', config)
     with open(config, 'r') as config_file:
         config_dict = yaml.safe_load(config_file)
+    bridge_config = config_dict['bridge']['ros__parameters']
     num_agent = LaunchConfiguration('num_agent').perform(context)  # command line wins
-    num_agent = int(num_agent) if num_agent.strip() else config_dict['bridge']['ros__parameters']['num_agent']
+    num_agent = int(num_agent) if num_agent.strip() else bridge_config['num_agent']
     if num_agent < 1:
         raise RuntimeError(f'num_agent must be at least 1, got {num_agent}.')
-    teleop = config_dict['bridge']['ros__parameters']['kb_teleop']
-    use_sim_time = config_dict['bridge']['ros__parameters']['use_sim_time']
+    use_sim_time = bridge_config['use_sim_time']
+    scale = bridge_config['scale']
+    map_path = LaunchConfiguration('map_path').perform(context)  # command line wins
+    map_path = map_path.strip() or bridge_config['map_path']
+    map_yaml_path = _resolve_map_yaml_path(map_path, package_share)
+    start = bridge_config.get('map_start_poses', {}).get(map_yaml_path.stem)
+    start_params = {}
+    if start is not None:
+        x, y, yaw = start
+        start_params = {'sx': x * scale, 'sy': y * scale, 'stheta': yaw}
+    if map_yaml_path.parent == pathlib.Path(package_share) / 'maps':
+        # A packaged fallback (e.g. levine_obs) isn't a downloadable gym track.
+        map_path = str(map_yaml_path)
+    start_foxglove_bridge = IfCondition(LaunchConfiguration('start_foxglove_bridge')).evaluate(context)
 
     bridge_node = Node(
         package='f1tenth_gym_ros',
@@ -90,6 +103,8 @@ def _launch_setup(context, *args, **kwargs):
         name='bridge',
         parameters=[config, {
             'num_agent': num_agent,  # after config so that num_agent:= works
+            'map_path': map_path,  # after config so that map_path:= works
+            **start_params,
             'use_sim_time': False,  # Always use real time for the bridge node
             'use_sim_time_bridge': use_sim_time, # Whether to internally use and publish sim time
             }], 
@@ -100,7 +115,6 @@ def _launch_setup(context, *args, **kwargs):
     )
     foxglove_host = LaunchConfiguration('foxglove_host')
     foxglove_port = LaunchConfiguration('foxglove_port')
-    foxglove_app_url = LaunchConfiguration('foxglove_app_url')
     open_foxglove = LaunchConfiguration('open_foxglove')
     foxglove_target = LaunchConfiguration('foxglove_target')
     foxglove_open_url = LaunchConfiguration('foxglove_open_url')
@@ -113,23 +127,21 @@ def _launch_setup(context, *args, **kwargs):
         name='foxglove_bridge',
         parameters=[{'port': foxglove_port}],
         output='screen',
+        on_exit=[Shutdown(reason='Foxglove bridge exited')],
     )
     foxglove_open = ExecuteProcess(
         cmd=['xdg-open', foxglove_open_url],
         condition=IfCondition(open_foxglove),
         output='screen',
     )
-    foxglove_log = LogInfo(msg=['\033[34mFoxglove app: ', foxglove_app_url, '\033[0m'])
+    foxglove_log = LogInfo(msg=['\033[34mFoxglove app: ', foxglove_open_url, '\033[0m'])
     foxglove_ws_log = LogInfo(msg=['\033[34mFoxglove WebSocket: '] + foxglove_ws_url_parts + ['\033[0m'])
     foxglove_target_log = LogInfo(msg=['\033[34mFoxglove target: ', foxglove_target, '\033[0m'])
     foxglove_layout_log = LogInfo(msg=['\033[34mFoxglove layout: ', foxglove_layout, '\033[0m'])
 
     # Create custom yaml file for map server by copying the original yaml file and scaling the resolution.
-    map_path = config_dict['bridge']['ros__parameters']['map_path']
-    map_yaml_path = _resolve_map_yaml_path(map_path, package_share)
     with open(map_yaml_path, 'r') as file:
         map_yaml = yaml.safe_load(file)
-    scale = config_dict['bridge']['ros__parameters']['scale']
     map_yaml['resolution'] *= scale
     origin = map_yaml['origin']
     scaled_origin = (
@@ -233,14 +245,19 @@ def _launch_setup(context, *args, **kwargs):
             remappings=[('/robot_description', 'opp_robot_description' + suffix)]
         ))
 
-    return [
-        foxglove_bridge_node,
-        foxglove_open,
+    sim_actions = [
         bridge_node,
         nav_lifecycle_node,
         map_server_node,
         ego_robot_publisher,
         *opp_robot_publishers,
+    ]
+    if not start_foxglove_bridge:
+        return sim_actions
+    return [
+        foxglove_bridge_node,
+        foxglove_open,
+        *sim_actions,
         foxglove_log,
         foxglove_ws_log,
         foxglove_target_log,
@@ -281,6 +298,20 @@ def generate_launch_description():
             'num_agent',
             default_value='',
             description='Number of agents (1 ego + opponents). Empty takes it from the sim config.',
+        )
+    )
+    ld.add_action(
+        DeclareLaunchArgument(
+            'map_path',
+            default_value='',
+            description='Map yaml path or built-in track name. Empty takes it from the sim config.',
+        )
+    )
+    ld.add_action(
+        DeclareLaunchArgument(
+            'start_foxglove_bridge',
+            default_value='true',
+            description='Whether to start foxglove_bridge (and open Foxglove).',
         )
     )
     ld.add_action(
@@ -328,7 +359,7 @@ def generate_launch_description():
     ld.add_action(
         SetLaunchConfiguration(
             'foxglove_open_url',
-            [foxglove_app_url, '/?ds=foxglove-websocket&ds.url=ws://', foxglove_host, ':', foxglove_port],
+            [foxglove_app_url, '/~/view?ds=foxglove-websocket&ds.url=ws://', foxglove_host, ':', foxglove_port],
         )
     )
     ld.add_action(

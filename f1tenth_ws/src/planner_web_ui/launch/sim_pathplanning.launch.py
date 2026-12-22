@@ -2,7 +2,7 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 
@@ -25,6 +25,11 @@ def generate_launch_description():
                 description="Planner configuration YAML for sim mode.",
             ),
             DeclareLaunchArgument(
+                "pose_adapter",
+                description="Script that copies /ego_racecar/odom to /localization/pose "
+                "(sim_ws/roboracer-start/sim_pose_adapter.py).",
+            ),
+            DeclareLaunchArgument(
                 "host",
                 default_value="0.0.0.0",
                 description="Host interface for the planner web UI server.",
@@ -41,8 +46,15 @@ def generate_launch_description():
                 launch_arguments={
                     "map_path": LaunchConfiguration("map"),
                     "open_foxglove": "false",
-                    "start_foxglove_bridge": "false",
+                    "foxglove_layout": os.path.join(
+                        gym_share, "config", "foxglove", "RoboRacer.json"
+                    ),
                 }.items(),
+            ),
+            ExecuteProcess(
+                cmd=["python3", LaunchConfiguration("pose_adapter")],
+                name="sim_pose_adapter",
+                output="screen",
             ),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(

@@ -35,14 +35,22 @@ RUN apt-get update \
  && apt-get install -y \
     ros-dev-tools \
     ros-humble-ackermann-msgs \
+    ros-humble-asio-cmake-module \
+    ros-humble-control-msgs \
     ros-humble-desktop \
     ros-humble-foxglove-bridge \
+    ros-humble-joint-state-publisher \
     ros-humble-nav2-amcl \
     ros-humble-nav2-bringup \
     ros-humble-nav2-lifecycle-manager \
     ros-humble-nav2-map-server \
     ros-humble-nav2-util \
+    ros-humble-robot-localization \
+    ros-humble-rosbridge-server \
+    ros-humble-serial-driver \
     ros-humble-slam-toolbox \
+    ros-humble-test-msgs \
+    ros-humble-urg-node \
     ros-humble-xacro \
  && rm -rf /var/lib/apt/lists/*
 

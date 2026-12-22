@@ -62,7 +62,12 @@ class Children:
             remaining = []
             for name, proc in chosen:
                 try:
-                    os.killpg(proc.pid, sig)
+                    # With stdin closed, ros2 launch forwards SIGINT to its nodes.
+                    # A group interrupt would interrupt their cleanup a second time.
+                    if name == 'simulation' and sig == signal.SIGINT and proc.poll() is None:
+                        proc.send_signal(sig)
+                    else:
+                        os.killpg(proc.pid, sig)
                     remaining.append((name, proc))
                 except ProcessLookupError:
                     pass
@@ -240,7 +245,8 @@ def main():
         wait_for('live converted pose', lambda: probe.fresh('pose') and probe.count_publishers('/localization/pose') == 1)
         if probe.frames['pose'] != 'map':
             raise RuntimeError('Converted pose is not in map frame.')
-        children.start('planner', ros + ['run', 'planning', 'occupancy_grid_planner'])
+        children.start('planner', ros + ['run', 'planning', 'occupancy_grid_planner',
+                                         '--ros-args', '--params-file', str(config)])
         wait_for('planner path publisher', lambda: probe.count_publishers('/planner/path') == 1)
         if args.drive:
             children.start('follower', ros + ['run', 'planning', 'pure_pursuit_follower', '--ros-args',

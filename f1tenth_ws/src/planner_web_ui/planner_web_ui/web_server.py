@@ -2,6 +2,7 @@ import base64
 import json
 import math
 import threading
+import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -12,6 +13,7 @@ import rclpy
 from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped
 from nav_msgs.msg import OccupancyGrid, Path as NavPath
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
 
@@ -59,7 +61,8 @@ class PlannerWebUi(Node):
         self.declare_parameter("goal_topic", "/planner/goal_pose")
 
         self._lock = threading.Lock()
-        self._map_version = 0
+        # A browser can stay open while the simulator restarts on a different map.
+        self._map_version = time.time_ns() // 1_000_000
         self._map_snapshot: dict[str, Any] | None = None
         self._pose_snapshot: dict[str, float] | None = None
         self._goal_snapshot: dict[str, float] | None = None
@@ -152,6 +155,8 @@ class PlannerWebUi(Node):
             self._path_snapshot = [
                 [pose.pose.position.x, pose.pose.position.y] for pose in msg.poses
             ]
+            if not msg.poses:
+                self._goal_snapshot = None
 
     def goal_callback(self, msg: PoseStamped) -> None:
         with self._lock:
@@ -345,9 +350,11 @@ def main(args=None) -> None:
     node = PlannerWebUi()
     try:
         rclpy.spin(node)
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        rclpy.try_shutdown()
 
 
 if __name__ == "__main__":

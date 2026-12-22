@@ -2,15 +2,16 @@ occupancy_grid_planner:
   ros__parameters:
     map_topic: /map
     pose_topic: /localization/pose
+    collision_topic: /ego_racecar/collision
     goal_topic: /planner/goal_pose
     path_topic: /planner/path
     waypoints_topic: /planner/waypoints
     occupancy_threshold: 50
     allow_unknown: false
-    inflation_radius: 0.20
-    goal_tolerance: 0.25
+    # The 0.58 x 0.31 m car needs 0.33 m at its corners plus tracking clearance.
+    inflation_radius: 0.50
     max_goal_search_radius: 1.50
-    waypoint_spacing: 0.50
+    waypoint_spacing: 0.25
 
 pure_pursuit_follower:
   ros__parameters:
@@ -18,7 +19,7 @@ pure_pursuit_follower:
     path_topic: /planner/path
     drive_topic: /drive
     control_rate: 20.0
-    lookahead_distance: 1.2
+    lookahead_distance: 0.8
     wheelbase: 0.33
     max_steering_angle: 0.4189
     desired_speed: 1.5
