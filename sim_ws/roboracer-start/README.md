@@ -106,12 +106,24 @@ For remote use, SSH into the Ubuntu machine first; the script runs on Ubuntu,
 not in the Mac shell. Set Foxglove's WebSocket URL to `ws://<Ubuntu-IP>:8765`.
 Use the current Ubuntu IP (`hostname -I`); no address is universally valid.
 
-In Foxglove:
+### Test path planning in Foxglove
 
-- Fixed frame: `map`; Display frame: `map`.
-- 2D pose target topic: `/planner/goal_pose` (`PoseStamped`).
-- Start with one nearby target in the same straight-road corridor.
-- `/initialpose` is the separate initial-pose/reset topic, not a planning goal.
+Connect to the simulator, then choose **Layouts → Import from file** and open
+[`RoboRacer.json`](../src/f1tenth_gym_ros/config/foxglove/RoboRacer.json).
+Save it once in Foxglove to reuse it. Both frames are set to `map`.
+
+1. Zoom in on the car. Select **Publish → 2D pose**. Click a few metres ahead
+   on the track, then click again to set the arrow's direction. This sends a
+   goal to `/planner/goal_pose`. With `--drive`, the car can move immediately.
+2. Compare the orange goal and blue planned path with the car's motion.
+   The motion light uses odometry: a path can remain visible after the car stops.
+   Toggle `/planner/waypoints` in the 3D panel to inspect waypoint headings.
+3. Compare commanded and measured forward speed with the steering command.
+   In planning-only mode, no `/drive` samples are expected. Check the log
+   for rejected goals and collisions; the contact light only shows current contact.
+4. To reposition the simulated car, right-click or hold **Publish** and select
+   **2D pose estimate** (`/initialpose`). Place the arrow along the track.
+   Switch back to **2D pose** before sending another goal.
 
 ## What the converter does
 

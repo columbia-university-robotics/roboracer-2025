@@ -1,0 +1,217 @@
+{
+  "layout": {
+    "direction": "column",
+    "splitPercentage": 79,
+    "first": {
+      "direction": "row",
+      "splitPercentage": 69,
+      "first": "3D!roboracer",
+      "second": {
+        "direction": "column",
+        "splitPercentage": 17,
+        "first": {
+          "direction": "row",
+          "first": "Indicator!motion",
+          "second": "Indicator!contact"
+        },
+        "second": {
+          "direction": "column",
+          "first": "Plot!speed",
+          "second": "Plot!steering"
+        }
+      }
+    },
+    "second": "RosOut!planner"
+  },
+  "configById": {
+    "3D!roboracer": {
+      "title": "Track  ·  2D pose: goal  /  2D pose estimate: reset",
+      "fixedFrame": "map",
+      "followTf": "map",
+      "followMode": "follow-pose",
+      "cameraState": {
+        "perspective": false,
+        "distance": 88,
+        "phi": 0,
+        "thetaOffset": 0,
+        "targetOffset": [-26, 22, 0],
+        "target": [0, 0, 0],
+        "targetOrientation": [0, 0, 0, 1],
+        "fovy": 45,
+        "near": 0.01,
+        "far": 5000
+      },
+      "scene": {
+        "backgroundColor": "#c2d1dfff",
+        "transforms": { "visible": false },
+        "meshUpAxis": "z_up",
+        "ignoreColladaUpAxis": true
+      },
+      "transforms": {},
+      "layers": {
+        "b663b903-4ddb-4b31-9444-d3ecaa3dacf0": {
+          "instanceId": "b663b903-4ddb-4b31-9444-d3ecaa3dacf0",
+          "layerId": "foxglove.Urdf",
+          "label": "Racecar",
+          "visible": true,
+          "sourceType": "topic",
+          "topic": "/ego_robot_description",
+          "displayMode": "visual",
+          "controlMode": "transforms",
+          "framePrefix": "",
+          "order": 1
+        }
+      },
+      "topics": {
+        "/map": {
+          "visible": true,
+          "drawBehind": true,
+          "colorMode": "custom",
+          "minColor": "#c2d1dfff",
+          "maxColor": "#182538ff",
+          "unknownColor": "#64748bff"
+        },
+        "/localization/pose": {
+          "visible": true,
+          "type": "arrow",
+          "arrowScale": [2.1, 0.65, 0.65],
+          "color": "#047857ff",
+          "showCovariance": false
+        },
+        "/ego_racecar/odom": {
+          "visible": true,
+          "type": "arrow",
+          "arrowScale": [0.5, 0.08, 0.08],
+          "color": "#059669ff",
+          "trail": "line"
+        },
+        "/planner/path": {
+          "visible": true,
+          "type": "line",
+          "lineWidth": 0.28,
+          "gradient": ["#0284c7ff", "#4338caff"]
+        },
+        "/planner/waypoints": {
+          "visible": false,
+          "type": "arrow",
+          "arrowScale": [0.18, 0.05, 0.05],
+          "gradient": ["#0284c7ff", "#4338caff"]
+        },
+        "/planner/goal_pose": {
+          "visible": true,
+          "type": "arrow",
+          "arrowScale": [1.6, 0.45, 0.45],
+          "color": "#ea580cff"
+        },
+        "/scan": {
+          "visible": true,
+          "colorMode": "flat",
+          "flatColor": "#be185dff",
+          "pointSize": 2
+        }
+      },
+      "publish": {
+        "type": "pose",
+        "poseTopic": "/planner/goal_pose",
+        "pointTopic": "/clicked_point",
+        "poseEstimateTopic": "/initialpose",
+        "poseEstimateXDeviation": 0.5,
+        "poseEstimateYDeviation": 0.5,
+        "poseEstimateThetaDeviation": 0.26179939
+      },
+      "imageMode": {},
+      "synchronize": false
+    },
+    "Indicator!motion": {
+      "path": "/ego_racecar/odom.twist.twist.linear.x",
+      "style": "bulb",
+      "rules": [
+        { "operator": ">", "rawValue": "0.01", "color": "#38bdf8", "label": "Moving" },
+        { "operator": "<", "rawValue": "-0.01", "color": "#fbbf24", "label": "Reversing" },
+        { "operator": "<=", "rawValue": "0.01", "color": "#94a3b8", "label": "Stopped" }
+      ],
+      "fallbackColor": "#94a3b8",
+      "fallbackLabel": "Awaiting odom"
+    },
+    "Indicator!contact": {
+      "path": "/ego_racecar/collision.data",
+      "style": "bulb",
+      "rules": [
+        { "operator": "=", "rawValue": "true", "color": "#f43f5e", "label": "Collision" },
+        { "operator": "=", "rawValue": "false", "color": "#10b981", "label": "No contact" }
+      ],
+      "fallbackColor": "#94a3b8",
+      "fallbackLabel": "Awaiting sim"
+    },
+    "Plot!speed": {
+      "paths": [
+        {
+          "id": "349cf882-a637-4b7a-9438-55a3a1fc85eb",
+          "value": "/drive.drive.speed",
+          "label": "Command",
+          "enabled": true,
+          "color": "#38bdf8",
+          "timestampMethod": "receiveTime"
+        },
+        {
+          "id": "b41b3a8b-4682-44f9-9c21-edcc0ee966a7",
+          "value": "/ego_racecar/odom.twist.twist.linear.x",
+          "label": "Measured",
+          "enabled": true,
+          "color": "#10b981",
+          "timestampMethod": "receiveTime"
+        }
+      ],
+      "yAxisLabel": "Speed (m/s)",
+      "minYValue": -0.1,
+      "maxYValue": 2.6,
+      "sidebarDimension": 96,
+      "xAxisVal": "timestamp",
+      "isSynced": true,
+      "timeWindowMode": "sliding",
+      "followingViewWidth": 15,
+      "showLegend": true,
+      "legendDisplay": "top",
+      "showPlotValuesInLegend": true
+    },
+    "Plot!steering": {
+      "paths": [
+        {
+          "id": "47225396-c98d-4492-84ab-f6a44fc53b56",
+          "value": "/drive.drive.steering_angle",
+          "label": "Steering command",
+          "enabled": true,
+          "color": "#f59e0b",
+          "timestampMethod": "receiveTime"
+        }
+      ],
+      "yAxisLabel": "Steering (rad)",
+      "minYValue": -0.45,
+      "maxYValue": 0.45,
+      "sidebarDimension": 66,
+      "xAxisVal": "timestamp",
+      "isSynced": true,
+      "timeWindowMode": "sliding",
+      "followingViewWidth": 15,
+      "showLegend": true,
+      "legendDisplay": "top",
+      "showPlotValuesInLegend": true
+    },
+    "RosOut!planner": {
+      "topicToRender": "/rosout",
+      "nameFilter": {
+        "foxglove_bridge": { "visible": false }
+      },
+      "showDate": false,
+      "showTimezone": false,
+      "showSourceLocation": false,
+      "showName": true,
+      "showTime": true,
+      "showLevel": true
+    }
+  },
+  "globalVariables": {},
+  "userNodes": {},
+  "playbackConfig": { "speed": 1 },
+  "drawerConfig": { "tracks": [] }
+}
