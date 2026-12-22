@@ -25,6 +25,7 @@ import pathlib
 from functools import partial
 
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rosgraph_msgs.msg import Clock
 from std_msgs.msg import Bool
@@ -533,6 +534,8 @@ class GymBridge(Node):
         rqw = pose_msg.pose.pose.orientation.w
         rtheta = Rotation.from_quat([rqx, rqy, rqz, rqw]).as_euler('xyz')[2]
         self.ego_pose = [rx, ry, rtheta]
+        self.ego_requested_speed = 0.0
+        self.ego_steer = 0.0
         self.env.reset(options={"poses": np.array(self._all_poses())})
         self._update_sim_state()
 
@@ -769,7 +772,14 @@ class GymBridge(Node):
 def main(args=None):
     rclpy.init(args=args)
     gym_bridge = GymBridge()
-    rclpy.spin(gym_bridge)
+    try:
+        rclpy.spin(gym_bridge)
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        gym_bridge.destroy_node()
+        rclpy.try_shutdown()
+
 
 if __name__ == '__main__':
     main()

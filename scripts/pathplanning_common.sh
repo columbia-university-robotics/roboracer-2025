@@ -108,23 +108,23 @@ workspace_root_for_runtime() {
 
 maybe_open_browser() {
   local should_open="$1"
+  local url="${2:-$WEB_UI_URL}"
   if [[ "$should_open" != "1" ]]; then
     return
   fi
 
   (
     for _ in $(seq 1 30); do
-      if curl --silent --fail "${WEB_UI_URL}/api/healthz" >/dev/null 2>&1; then
-        break
+      if curl --silent --fail --max-time 2 "${WEB_UI_URL}/api/healthz" >/dev/null 2>&1; then
+        if command -v open >/dev/null 2>&1; then
+          open "$url" >/dev/null 2>&1
+        elif command -v xdg-open >/dev/null 2>&1; then
+          xdg-open "$url" >/dev/null 2>&1
+        fi
+        exit
       fi
       sleep 1
     done
-
-    if command -v open >/dev/null 2>&1; then
-      open "$WEB_UI_URL" >/dev/null 2>&1 || true
-    elif command -v xdg-open >/dev/null 2>&1; then
-      xdg-open "$WEB_UI_URL" >/dev/null 2>&1 || true
-    fi
   ) &
 }
 

@@ -71,28 +71,19 @@ bash ~/Desktop/roboracer-2025/sim_ws/roboracer-start/run_sim.sh --check
 
 Four separate terminals are no longer necessary. The check command itself does not start the simulator or follower.
 
-## Open item 1: Planner frame validation and conversion — confirmed code issue
+## Planner frame validation
 
 Ubuntu source: `~/Desktop/roboracer-2025/f1tenth_ws/src/planning/planning/occupancy_grid_planner.py`.
 
-- `goal_callback()` uses the goal position x/y directly without validating or transforming the goal's header.frame_id.
-- `pose_callback()` caches only the pose and discards the localization header. The localization frame also needs to be retained and checked.
+- The planner requires localization, goal and map to have the same nonempty frame. It rejects unsupported frames rather than transforming or relabeling them.
 - October 8 diagnostics showed map=map, pose=map, and goal=ego_racecar/base_link. Vehicle-relative coordinates were used directly as map coordinates.
 - After changing Foxglove Display frame to map on October 11, diagnostics showed all three frames as map, the start and goal were connected, and the vehicle moved after the follower was started.
 
-Required change: Validate both start and goal against the map message's coordinate frame. Transform differing frames using TF at an appropriate timestamp, or explicitly reject unsupported input. Merely changing the frame_id label is not a coordinate transformation. Missing frames or unavailable transforms must not lead to planning with untransformed coordinates.
-
-Validation: Same-frame goals continue to work; vehicle-relative goals are correctly transformed or explicitly rejected; missing frames, unavailable TF, and localization-frame mismatches have clearly defined behavior.
-
-Status: The original planner has not been modified. The current UI setting is a workaround, not a code fix.
-
-## Open item 2: Unexpected initial-position and heading reset behavior — investigation needed
+## Initial-position and heading reset
 
 The user reported that setting an initial position/direction did not reset the vehicle as expected; it appeared to move forward instead.
 
-Next steps: Confirm the selected publishing tool and topic; record the position/quaternion on `/initialpose` and the subsequent odometry; inspect simulator reset handling and whether driving commands were still active. Distinguish pose reset, goal following, and camera-view changes.
-
-Status: The cause is unconfirmed and must not be attributed to the planner frame issue without evidence. No changes have been made.
+Use **2D pose estimate** on `/initialpose` to reset rather than **2D pose** on `/planner/goal_pose` to drive. Resetting clears the simulator's requested speed and steering and cancels the planner's route.
 
 ## Open item 3: Apparent slowdown in the latter part of a route — measurement needed
 
@@ -102,13 +93,9 @@ Next steps: Compare commanded speed on `/drive`, actual speed in odometry, and d
 
 Status: Deferred. Normal goal-approach deceleration has not been established as the cause.
 
-## Open item 4: Handling an old path after a new planning attempt fails
+## Failed planning attempts
 
-Observed source behavior: The planner returns when planning for a new goal fails, potentially leaving the previously retained path valid.
-
-Next steps: Inspect both planner and follower and define how a failed plan invalidates the old path and stops following. Whether publishing an empty path is sufficient must be tested rather than assumed.
-
-Status: No changes have been made. The existing planner/follower also do not provide dynamic obstacle avoidance based on live LiDAR. A grid route is not necessarily a feasible vehicle trajectory respecting turning-radius constraints.
+A failed request replaces both retained route messages with empty ones. The follower sends a zero-speed command on an empty path. This does not provide dynamic obstacle avoidance or guarantee that a grid route respects the vehicle's turning radius.
 
 ## Open item 5: Deployment validation of the shared launcher
 
@@ -133,4 +120,4 @@ Untested: SSH-disconnection cleanup, VM suspension/recovery, message-interruptio
 
 ## Recommended next step
 
-Address planner frame validation first, then define old-path invalidation and stopping behavior after planning failure. Investigate initial-pose and speed behavior separately, using measurements to establish their causes.
+Measure the commanded and actual speed along longer routes to distinguish normal cornering and goal approach from unexpected slowdown.
