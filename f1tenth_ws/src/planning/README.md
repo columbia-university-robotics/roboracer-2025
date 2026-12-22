@@ -1,8 +1,5 @@
 # Planning
 
-**Note to self: Update with a better explanation of the planning algorithms later**
-
-
 This package provides map-based path planning and path following for the F1TENTH stack.
 
 ## Nodes
@@ -29,12 +26,13 @@ The localization and goal frames must match the nonempty map frame. A reset or f
 **How it works**
 
 - Converts the occupancy grid into a boolean obstacle map using `occupancy_threshold`
-- Optionally treats unknown cells as blocked and inflates obstacles by `inflation_radius`
-- Converts the robot pose and goal pose from world coordinates into grid cells
-- If either point lands in an occupied cell, searches nearby up to `max_goal_search_radius` for the nearest free cell
-- Runs 8-connected A* with a Euclidean heuristic to find a path through free cells
-- Prunes redundant cells using line-of-sight checks, keeps each bend, and subdivides long segments to at most `waypoint_spacing` meters
+- Blocks unknown cells unless `allow_unknown` is set. `inflation_radius` is a hard exclusion around obstacles and the map edge.
+- In simulation, keeps a 0.20 m minimum buffer and prefers 0.50 m. Where the track narrows, A* penalizes cells closer to obstacles instead of closing the passage. The hardware configuration keeps its existing 0.20 m inflation.
+- A pose in the buffer can move to a nearby free cell without crossing a wall. A blocked goal snaps to the nearest reachable cell within `max_goal_search_radius`. A free goal on a disconnected part of the map is rejected, not moved across a wall.
+- Searches in eight directions without squeezing diagonally through corners. Shortcuts must keep the preferred clearance. Long segments are subdivided to at most `waypoint_spacing` meters.
 - Publishes waypoint headings aligned with the next segment of the path
+
+The route describes the car's center on the grid. It does not guarantee that the car can make every turn or track every narrow passage.
 
 ### `pure_pursuit_follower`
 

@@ -1,15 +1,13 @@
-import heapq
 import math
-from typing import Iterable
 
 import numpy as np
 from geometry_msgs.msg import PoseArray, PoseStamped, PoseWithCovarianceStamped
 from nav_msgs.msg import OccupancyGrid, Path
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
-from scipy import ndimage
 from std_msgs.msg import Bool
 
+from planning.grid import PlanningGrid
 from planning.runtime import run_node
 
 
@@ -32,11 +30,12 @@ class OccupancyGridPlanner(Node):
         self.declare_parameter("occupancy_threshold", 50)
         self.declare_parameter("allow_unknown", False)
         self.declare_parameter("inflation_radius", 0.20)
+        self.declare_parameter("preferred_clearance", 0.0)
         self.declare_parameter("max_goal_search_radius", 1.50)
         self.declare_parameter("waypoint_spacing", 0.50)
 
         self.map_msg: OccupancyGrid | None = None
-        self.occupied: np.ndarray | None = None
+        self.grid: PlanningGrid | None = None
         self.current_pose: PoseWithCovarianceStamped | None = None
         self._has_path = False
 
@@ -87,21 +86,17 @@ class OccupancyGridPlanner(Node):
         if self.map_msg is not None and self.map_msg.header.frame_id != msg.header.frame_id:
             self.publish_outputs([])
         self.map_msg = msg
-        grid = np.asarray(msg.data, dtype=np.int16).reshape((msg.info.height, msg.info.width))
+        grid = np.asarray(msg.data).reshape((msg.info.height, msg.info.width))
         occupied = grid >= int(self.get_parameter("occupancy_threshold").value)
         if not bool(self.get_parameter("allow_unknown").value):
             occupied |= grid < 0
 
-        inflation_radius = float(self.get_parameter("inflation_radius").value)
-        if inflation_radius > 0.0 and msg.info.resolution > 0.0:
-            inflation_cells = max(1, math.ceil(inflation_radius / msg.info.resolution))
-            occupied = ndimage.binary_dilation(
-                occupied,
-                structure=ndimage.generate_binary_structure(2, 2),
-                iterations=inflation_cells,
-            )
-
-        self.occupied = occupied
+        self.grid = PlanningGrid(
+            occupied,
+            msg.info.resolution,
+            float(self.get_parameter("inflation_radius").value),
+            float(self.get_parameter("preferred_clearance").value),
+        )
         self.get_logger().info(
             f"Loaded occupancy grid {msg.info.width}x{msg.info.height} at "
             f"{msg.info.resolution:.3f} m/cell."
@@ -125,7 +120,7 @@ class OccupancyGridPlanner(Node):
         self.publish_outputs([])
 
     def goal_callback(self, msg: PoseStamped) -> None:
-        if self.map_msg is None or self.occupied is None:
+        if self.map_msg is None or self.grid is None:
             self.reject_goal("Cannot plan: no occupancy grid received.")
             return
         if self.current_pose is None:
@@ -149,22 +144,27 @@ class OccupancyGridPlanner(Node):
             return
 
         search_radius = float(self.get_parameter("max_goal_search_radius").value)
-        start_cell = self.find_nearest_free(start_cell, search_radius)
-        goal_cell = self.find_nearest_free(goal_cell, search_radius)
-        if start_cell is None or goal_cell is None:
-            self.reject_goal("No free start/goal cell found near request.")
+        start_cell = self.grid.nearest_free(start_cell, search_radius)
+        if start_cell is None:
+            self.reject_goal("Cannot plan from this pose. Reset the car in free space.")
+            return
+        target = self.grid.nearest_free(goal_cell, search_radius, reachable_from=start_cell)
+        if target is None:
+            self.reject_goal(f"No reachable free cell within {search_radius:.2f} m of the goal.")
             return
 
-        cell_path = self.a_star(start_cell, goal_cell)
+        cell_path = self.grid.path(start_cell, target)
         if not cell_path:
-            self.reject_goal("No path found to the requested goal.")
+            self.reject_goal("Start and goal are disconnected at the required obstacle clearance.")
             return
 
-        pruned_path = self.prune_path(cell_path)
-        waypoints = self.cells_to_waypoints(pruned_path)
+        if target != goal_cell:
+            x, y = self.grid_to_world(*target)
+            self.get_logger().info(f"Adjusted blocked goal to reachable cell ({x:.2f}, {y:.2f}).")
+        waypoints = self.cells_to_waypoints(cell_path)
         self.publish_outputs(waypoints)
         self.get_logger().info(
-            f"Published {len(waypoints)} waypoints from {len(cell_path)} planned cells."
+            f"Published {len(waypoints)} waypoints from {len(cell_path)} route points."
         )
 
     def world_to_grid(self, x: float, y: float) -> tuple[int, int] | None:
@@ -198,142 +198,6 @@ class OccupancyGridPlanner(Node):
         x = info.origin.position.x + local_x * cos_yaw - local_y * sin_yaw
         y = info.origin.position.y + local_x * sin_yaw + local_y * cos_yaw
         return x, y
-
-    def is_free(self, cell: tuple[int, int]) -> bool:
-        if self.occupied is None:
-            return False
-        gx, gy = cell
-        if gx < 0 or gy < 0 or gy >= self.occupied.shape[0] or gx >= self.occupied.shape[1]:
-            return False
-        return not bool(self.occupied[gy, gx])
-
-    def neighbors(self, cell: tuple[int, int]) -> Iterable[tuple[tuple[int, int], float]]:
-        gx, gy = cell
-        for dx, dy, step_cost in (
-            (-1, 0, 1.0),
-            (1, 0, 1.0),
-            (0, -1, 1.0),
-            (0, 1, 1.0),
-            (-1, -1, math.sqrt(2.0)),
-            (-1, 1, math.sqrt(2.0)),
-            (1, -1, math.sqrt(2.0)),
-            (1, 1, math.sqrt(2.0)),
-        ):
-            next_cell = (gx + dx, gy + dy)
-            if self.is_free(next_cell):
-                yield next_cell, step_cost
-
-    @staticmethod
-    def heuristic(cell: tuple[int, int], goal: tuple[int, int]) -> float:
-        return math.hypot(goal[0] - cell[0], goal[1] - cell[1])
-
-    def a_star(self, start: tuple[int, int], goal: tuple[int, int]) -> list[tuple[int, int]]:
-        open_heap: list[tuple[float, tuple[int, int]]] = [(0.0, start)]
-        came_from: dict[tuple[int, int], tuple[int, int]] = {}
-        g_score = {start: 0.0}
-
-        while open_heap:
-            _, current = heapq.heappop(open_heap)
-            if current == goal:
-                return self.reconstruct_path(came_from, current)
-
-            for neighbor, step_cost in self.neighbors(current):
-                new_cost = g_score[current] + step_cost
-                if new_cost >= g_score.get(neighbor, float("inf")):
-                    continue
-                came_from[neighbor] = current
-                g_score[neighbor] = new_cost
-                heapq.heappush(
-                    open_heap,
-                    (new_cost + self.heuristic(neighbor, goal), neighbor),
-                )
-
-        return []
-
-    def reconstruct_path(
-        self, came_from: dict[tuple[int, int], tuple[int, int]], current: tuple[int, int]
-    ) -> list[tuple[int, int]]:
-        path = [current]
-        while current in came_from:
-            current = came_from[current]
-            path.append(current)
-        path.reverse()
-        return path
-
-    def find_nearest_free(
-        self, cell: tuple[int, int], max_radius_m: float
-    ) -> tuple[int, int] | None:
-        if self.map_msg is None:
-            return None
-        if self.is_free(cell):
-            return cell
-
-        radius_cells = max(1, math.ceil(max_radius_m / self.map_msg.info.resolution))
-        cx, cy = cell
-        nearest = None
-        nearest_distance = float("inf")
-        for dy in range(-radius_cells, radius_cells + 1):
-            for dx in range(-radius_cells, radius_cells + 1):
-                candidate = (cx + dx, cy + dy)
-                if not self.is_free(candidate):
-                    continue
-                distance = math.hypot(dx, dy)
-                if distance < nearest_distance:
-                    nearest = candidate
-                    nearest_distance = distance
-        return nearest
-
-    def prune_path(self, path: list[tuple[int, int]]) -> list[tuple[int, int]]:
-        if len(path) < 3:
-            return path
-
-        pruned = [path[0]]
-        anchor = 0
-        probe = 2
-        while probe < len(path):
-            if self.has_line_of_sight(path[anchor], path[probe]):
-                probe += 1
-                continue
-            pruned.append(path[probe - 1])
-            anchor = probe - 1
-            probe = anchor + 2
-
-        if pruned[-1] != path[-1]:
-            pruned.append(path[-1])
-        return pruned
-
-    def has_line_of_sight(self, start: tuple[int, int], goal: tuple[int, int]) -> bool:
-        x0, y0 = start
-        x1, y1 = goal
-        dx = abs(x1 - x0)
-        dy = abs(y1 - y0)
-        x = x0
-        y = y0
-        sx = 1 if x0 < x1 else -1
-        sy = 1 if y0 < y1 else -1
-
-        if dx > dy:
-            error = dx / 2.0
-            while x != x1:
-                if not self.is_free((x, y)):
-                    return False
-                error -= dy
-                if error < 0:
-                    y += sy
-                    error += dx
-                x += sx
-        else:
-            error = dy / 2.0
-            while y != y1:
-                if not self.is_free((x, y)):
-                    return False
-                error -= dx
-                if error < 0:
-                    x += sx
-                    error += dy
-                y += sy
-
-        return self.is_free((x1, y1))
 
     def cells_to_waypoints(self, cells: list[tuple[int, int]]) -> list[tuple[float, float]]:
         if not cells:

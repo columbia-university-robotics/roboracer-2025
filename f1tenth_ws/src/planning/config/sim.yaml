@@ -8,8 +8,9 @@ occupancy_grid_planner:
     waypoints_topic: /planner/waypoints
     occupancy_threshold: 50
     allow_unknown: false
-    # The 0.58 x 0.31 m car needs 0.33 m at its corners plus tracking clearance.
-    inflation_radius: 0.50
+    # Keep the 0.31 m wide car clear of walls; prefer extra room for turns and tracking.
+    inflation_radius: 0.20
+    preferred_clearance: 0.50
     max_goal_search_radius: 1.50
     waypoint_spacing: 0.25
 
