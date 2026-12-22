@@ -32,7 +32,7 @@ class PurePursuitFollower(Node):
         self.declare_parameter("drive_topic", "/drive")
         self.declare_parameter("control_rate", 20.0)
         self.declare_parameter("lookahead_distance", 1.2)
-        self.declare_parameter("wheelbase", 0.33)
+        self.declare_parameter("wheelbase", 0.31)
         self.declare_parameter("max_steering_angle", 0.4189)
         self.declare_parameter("desired_speed", 1.5)
         self.declare_parameter("min_speed", 0.8)
@@ -45,6 +45,7 @@ class PurePursuitFollower(Node):
         self.path_frame = ""
         self.current_yaw = 0.0
         self.current_path = []
+        self.path_msg: Path | None = None
         self.target_index = 0
 
         self.drive_pub = self.create_publisher(
@@ -63,12 +64,9 @@ class PurePursuitFollower(Node):
             reliability=ReliabilityPolicy.RELIABLE,
             durability=DurabilityPolicy.TRANSIENT_LOCAL,
         )
-        self.create_subscription(
-            Path,
-            self.get_parameter("path_topic").value,
-            self.path_callback,
-            latched_qos,
-        )
+        path_topic = self.get_parameter("path_topic").value
+        self.create_subscription(Path, path_topic, self.path_callback, latched_qos)
+        self.completed_path_pub = self.create_publisher(Path, path_topic + "/completed", 10)
 
         rate_hz = float(self.get_parameter("control_rate").value)
         self.timer = self.create_timer(1.0 / rate_hz, self.control_callback)
@@ -89,6 +87,7 @@ class PurePursuitFollower(Node):
     def path_callback(self, msg: Path) -> None:
         self.path_frame = msg.header.frame_id
         self.current_path = [(pose.pose.position.x, pose.pose.position.y) for pose in msg.poses]
+        self.path_msg = msg
         self.target_index = 0
         if not self.current_path:
             self.publish_drive(0.0, 0.0)
@@ -108,7 +107,10 @@ class PurePursuitFollower(Node):
         goal_distance = math.dist(current_xy, goal_xy)
         if goal_distance <= float(self.get_parameter("goal_tolerance").value):
             if bool(self.get_parameter("stop_at_goal").value):
+                # Forget the route so a later pose jump cannot resume it; the planner clears it.
+                self.current_path.clear()
                 self.publish_drive(0.0, 0.0)
+                self.completed_path_pub.publish(self.path_msg)
             return
 
         target_index = self.find_target_index(current_xy)

@@ -15,6 +15,7 @@ Builds a collision-free path from the current localized pose to a requested goal
 - `/planner/goal_pose` as `PoseStamped`
 - `/initialpose` as `PoseWithCovarianceStamped` to cancel the route on a pose reset
 - `/ego_racecar/collision` as `Bool` in simulation only; a collision cancels the route
+- `/planner/path/completed` as `nav_msgs/Path` from the follower; clears that route once the car reaches its goal
 
 **Outputs**
 
@@ -36,4 +37,4 @@ The route describes the car's center on the grid. It does not guarantee that the
 
 ### `pure_pursuit_follower`
 
-Consumes `/planner/path` and publishes `/drive` commands using a pure-pursuit controller.
+Consumes `/planner/path` and publishes `/drive` commands using a pure-pursuit controller. With `stop_at_goal`, it stops within `goal_tolerance` of the last waypoint, drops the route and reports it on `/planner/path/completed`.

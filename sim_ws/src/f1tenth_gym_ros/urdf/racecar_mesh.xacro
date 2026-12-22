@@ -29,8 +29,8 @@
   <xacro:property name="car_name" value="$(arg car_name)"/>
   <xacro:property name="vehicle" value="$(arg vehicle)"/>
   <xacro:if value="${vehicle == 'f1tenth'}">
-    <xacro:property name="s" value="${1.000000}"/>
-    <xacro:property name="lr" value="${0.171450}"/>
+    <xacro:property name="s" value="${0.31 / 0.3211675}"/>
+    <xacro:property name="lr" value="${0.31 * 0.17145 / 0.3302}"/>
   </xacro:if>
   <xacro:if value="${vehicle == 'f1fifth'}">
     <xacro:property name="s" value="${1.656456}"/>

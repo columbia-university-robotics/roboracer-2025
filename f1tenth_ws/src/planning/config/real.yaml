@@ -18,7 +18,7 @@ pure_pursuit_follower:
     drive_topic: /drive
     control_rate: 20.0
     lookahead_distance: 1.2
-    wheelbase: 0.33
+    wheelbase: 0.31
     max_steering_angle: 0.4189
     desired_speed: 1.5
     min_speed: 0.8

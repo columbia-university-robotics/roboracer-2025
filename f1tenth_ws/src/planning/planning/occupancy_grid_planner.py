@@ -37,7 +37,7 @@ class OccupancyGridPlanner(Node):
         self.map_msg: OccupancyGrid | None = None
         self.grid: PlanningGrid | None = None
         self.current_pose: PoseWithCovarianceStamped | None = None
-        self._has_path = False
+        self.active_path: Path | None = None
 
         latched_qos = QoSProfile(
             history=HistoryPolicy.KEEP_LAST,
@@ -46,8 +46,10 @@ class OccupancyGridPlanner(Node):
             durability=DurabilityPolicy.TRANSIENT_LOCAL,
         )
 
-        self.path_pub = self.create_publisher(
-            Path, self.get_parameter("path_topic").value, latched_qos
+        path_topic = self.get_parameter("path_topic").value
+        self.path_pub = self.create_publisher(Path, path_topic, latched_qos)
+        self.create_subscription(
+            Path, path_topic + "/completed", self.completed_path_callback, 10
         )
         self.waypoints_pub = self.create_publisher(
             PoseArray, self.get_parameter("waypoints_topic").value, latched_qos
@@ -104,16 +106,21 @@ class OccupancyGridPlanner(Node):
 
     def pose_callback(self, msg: PoseWithCovarianceStamped) -> None:
         self.current_pose = msg
-        if self._has_path and msg.header.frame_id != self.map_msg.header.frame_id:
+        if self.active_path is not None and msg.header.frame_id != self.map_msg.header.frame_id:
             self.reject_goal("Stopping: localization frame changed during the route.")
 
     def collision_callback(self, msg: Bool) -> None:
-        if msg.data and self._has_path:
+        if msg.data and self.active_path is not None:
             self.reject_goal("Stopping: collision reported. Reset the pose or choose a new goal.")
 
     def reset_callback(self, msg: PoseWithCovarianceStamped) -> None:
         self.current_pose = None
         self.publish_outputs([])
+
+    def completed_path_callback(self, msg: Path) -> None:
+        # A late report for an earlier route must not clear a newer one.
+        if msg == self.active_path:
+            self.publish_outputs([])
 
     def reject_goal(self, reason: str) -> None:
         self.get_logger().warning(reason)
@@ -254,7 +261,7 @@ class OccupancyGridPlanner(Node):
             path_msg.poses.append(pose)
             waypoint_msg.poses.append(pose.pose)
 
-        self._has_path = bool(waypoints)
+        self.active_path = path_msg if waypoints else None
         self.path_pub.publish(path_msg)
         self.waypoints_pub.publish(waypoint_msg)
 

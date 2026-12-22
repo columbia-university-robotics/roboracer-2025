@@ -238,6 +238,7 @@ class F110Simulator:
         else:
             delayed_steer = steer_commands
         self.state.control_input[:, 0] = delayed_steer
+        previous_poses = self.state.poses.copy()
 
         for agent_idx in range(self.num_agents):
             state = self.state.state[agent_idx]
@@ -262,6 +263,14 @@ class F110Simulator:
                 [state[0], state[1], state[4]], dtype=np.float32
             )
 
+        if self.scan_enabled:
+            self._update_scans(previous_poses)
+        else:
+            self.state.scans.fill(0.0)
+            self.state.collisions.fill(0.0)
+
+        self._update_agent_collisions()
+
         if self.config.simulation_config.compute_frenet_frame and self.track is not None:
             for agent_idx in range(self.num_agents):
                 pose = self.state.poses[agent_idx]
@@ -272,13 +281,6 @@ class F110Simulator:
                     dtype=np.float32,
                 )
 
-        if self.scan_enabled:
-            self._update_scans()
-        else:
-            self.state.scans.fill(0.0)
-            self.state.collisions.fill(0.0)
-
-        self._update_agent_collisions()
         self.state.sim_time += self.time_step
 
     # ------------------------------------------------------------------
@@ -299,6 +301,14 @@ class F110Simulator:
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
+
+    def _stop_colliding_agent(self, agent_idx: int) -> None:
+        # Zero speed (x3) and every dynamic state after yaw; keep position, steering and yaw (x4).
+        state = self.state.state[agent_idx]
+        state[3] = 0.0
+        state[5:] = 0.0
+        self.state.standard_state[agent_idx] = self.standard_state_fn(state).astype(np.float32)
+        self.state.collisions[agent_idx] = 1.0
 
     def _build_scan_cache(self, simulator: ScanSimulator2D, vehicle_params: VehicleParameters) -> ScanCache:
         """Build precomputed scan geometry for collision detection.
@@ -503,27 +513,14 @@ class F110Simulator:
 
         return np.where(min_t == np.inf, 0.0, min_t)
 
-    def _update_scans(self) -> None:
-        # Precompute collision vertices for every agent once (reused by inner loop and _update_agent_collisions)
-        all_vertices = []
-        for i in range(self.num_agents):
-            cp = self._collision_pose_from_base(self.state.poses[i])
-            all_vertices.append(get_vertices(
-                np.array([cp[0], cp[1], cp[2]], dtype=np.float64),
-                self.vehicle_params.length,
-                self.vehicle_params.width,
-            ))
-        self._all_vertices = all_vertices
-
+    def _update_scans(self, previous_poses: np.ndarray) -> None:
+        wall_scans = []
         for agent_idx, simulator in enumerate(self.scan_sims):
             pose = self.state.poses[agent_idx]
-            scan_pose = self._lidar_pose_from_base(pose)
-
-            # Get noise-free scan for collision detection
-            scan_clean = simulator.scan(scan_pose, rng=None)
+            # Wall collision: TTC on the noise-free, wall-only scan
+            scan_clean = simulator.scan(self._lidar_pose_from_base(pose), rng=None)
             cache = self.scan_cache[agent_idx]
 
-            # Wall collision: TTC on the wall-only scan (always)
             if check_ttc_jit(
                 scan_clean,
                 self.state.standard_state[agent_idx, 3],
@@ -532,14 +529,33 @@ class F110Simulator:
                 cache.side_distances,
                 self.ttc_threshold,
             ):
-                self.state.state[agent_idx, 3:] = 0.0
-                self.state.collisions[agent_idx] = 1.0
+                # Reject the step into the wall so the next route starts outside contact.
+                pose[:] = previous_poses[agent_idx]
+                state = self.state.state[agent_idx]
+                state[:2] = pose[:2]
+                state[4] = pose[2]
+                self._stop_colliding_agent(agent_idx)
+                scan_clean = simulator.scan(self._lidar_pose_from_base(pose), rng=None)
             else:
                 self.state.collisions[agent_idx] = 0.0
+            wall_scans.append(scan_clean)
 
+        # Collision vertices after any rollback, reused by _update_agent_collisions
+        all_vertices = []
+        for pose in self.state.poses:
+            collision_pose = self._collision_pose_from_base(pose)
+            all_vertices.append(get_vertices(
+                collision_pose.astype(np.float64),
+                self.vehicle_params.length,
+                self.vehicle_params.width,
+            ))
+        self._all_vertices = all_vertices
+
+        for agent_idx, simulator in enumerate(self.scan_sims):
+            origin = self._lidar_pose_from_base(self.state.poses[agent_idx]).astype(np.float64)
+            adjusted_scan = wall_scans[agent_idx]
+            cache = self.scan_cache[agent_idx]
             # Ray cast against other agents (also noise-free)
-            origin = scan_pose.astype(np.float64)
-            adjusted_scan = scan_clean
             for opp_idx in range(self.num_agents):
                 if opp_idx == agent_idx:
                     continue
@@ -570,8 +586,7 @@ class F110Simulator:
                     cache.side_distances,
                     self.ttc_threshold,
                 ):
-                    self.state.state[agent_idx, 3:] = 0.0
-                    self.state.collisions[agent_idx] = 1.0
+                    self._stop_colliding_agent(agent_idx)
         else:
             # Agent-vs-agent via GJK bounding boxes (reuse vertices already computed in _update_scans)
             for agent_idx in range(self.num_agents):

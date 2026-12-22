@@ -145,8 +145,8 @@ F1TENTH_VEHICLE_PARAMETERS = VehicleParameters(
     mu=1.0489,
     C_Sf=4.718,
     C_Sr=5.4562,
-    lf=0.15875,
-    lr=0.17145,
+    lf=0.31 * 0.15875 / 0.3302,  # Retain the preset centre-of-mass split.
+    lr=0.31 * 0.17145 / 0.3302,
     h=0.074,
     m=3.74,
     I=0.04712,
@@ -158,9 +158,9 @@ F1TENTH_VEHICLE_PARAMETERS = VehicleParameters(
     a_max=9.51,
     v_min=-5.0,
     v_max=20.0,
-    width=0.31,
-    length=0.58,
-    collision_body_center_x=(0.15875 + 0.17145) / 2,  # wheelbase/2 = 0.1651m
+    width=0.30,
+    length=0.54,
+    collision_body_center_x=0.31 / 2,  # Assume equal front and rear overhangs.
 )
 
 F1FIFTH_VEHICLE_PARAMETERS = VehicleParameters(
