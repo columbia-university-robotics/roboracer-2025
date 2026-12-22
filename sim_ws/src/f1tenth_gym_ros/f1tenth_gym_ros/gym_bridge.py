@@ -43,6 +43,7 @@ from tf2_ros import TransformBroadcaster
 from ament_index_python.packages import get_package_share_directory
 
 import numpy as np
+import yaml
 from PIL import Image
 from scipy.spatial.transform import Rotation
 
@@ -66,7 +67,7 @@ from f1tenth_gym.envs.integrators import IntegratorType
 from f1tenth_gym.envs.lidar import LiDARConfig
 from f1tenth_gym.envs.observation import ObservationType
 from f1tenth_gym.envs.reset import ResetStrategy
-from f1tenth_gym.envs.track import Track, Raceline
+from f1tenth_gym.envs.track import Track, TrackSpec, Raceline
 
 
 def opp_suffix(opp_index):
@@ -98,14 +99,18 @@ def _resolve_yaml_path(base_path: pathlib.Path) -> pathlib.Path:
 def _resolve_map_yaml_path(map_path: str) -> pathlib.Path | None:
     path = pathlib.Path(map_path)
     if not path.is_absolute():
-        share_dir = pathlib.Path(get_package_share_directory("f1tenth_gym_ros"))
-        path = share_dir / map_path
+        path = pathlib.Path(get_package_share_directory("maps")) / map_path
     yaml_path = _resolve_yaml_path(path)
     return yaml_path if yaml_path.exists() else None
 
 
 def _load_track_from_yaml(map_yaml_path: pathlib.Path, scale: float) -> tuple[Track, bool]:
-    track_spec = Track.load_spec(track=map_yaml_path.stem, filespec=str(map_yaml_path))
+    with open(map_yaml_path) as map_yaml_file:
+        map_metadata = yaml.safe_load(map_yaml_file)
+    # nav2's map_saver writes `mode`, which TrackSpec rejects. The gym has no use
+    # for it: it always treats pixels brighter than 128 as free.
+    map_metadata.pop("mode", None)
+    track_spec = TrackSpec(name=map_yaml_path.stem, **map_metadata)
     track_spec.resolution = track_spec.resolution * scale
     track_spec.origin = (
         track_spec.origin[0] * scale,

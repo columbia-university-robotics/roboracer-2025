@@ -17,7 +17,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "map_file",
                 default_value="",
-                description="Map YAML file for localization mode.",
+                description="Map name from the maps package or map YAML path for localization mode.",
             ),
             DeclareLaunchArgument(
                 "planner_config",

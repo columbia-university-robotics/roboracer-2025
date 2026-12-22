@@ -111,7 +111,7 @@ You can then run another node by creating another bash session in `tmux` or a se
 # Configuring the simulation
 - The configuration file for the simulation is at `f1tenth_gym_ros/config/sim.yaml`.
 - Topic names and namespaces can be configured but is recommended to leave uncahnged.
-- The map can be changed via the `map_path` parameter. It can be a package-relative path like `maps/levine` or a built-in gym track name like `Spielberg`. The map follows the ROS convention; the image file and the `yaml` file should live together.
+- The map can be changed via the `map_path` parameter. It can be the name of a map in the team's `maps` package (`f1tenth_ws/src/maps`, e.g. `levine`), a path to a map `yaml`, or a built-in gym track name like `Monza`, which is downloaded on first use. The map follows the ROS convention; the image file and the `yaml` file should live together.
 - The `num_agent` parameter sets how many cars to simulate. The first agent is the ego car, all further agents are opponents, and a robot model is spawned for every opponent. There is no upper limit; you are bounded by how many start poses you define and by how fast your machine can step the physics. Note that the shipped Foxglove layout only draws the first four cars, so past that you also need to add a robot description panel per extra opponent. You can either set it in `sim.yaml`, or override it at launch time without editing the config:
 ```bash
 ros2 launch f1tenth_gym_ros gym_bridge_launch.py num_agent:=4

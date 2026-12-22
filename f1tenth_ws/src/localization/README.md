@@ -26,13 +26,20 @@ ros2 launch localization mapping.launch.py mode:=mapping
 
 This starts SLAM Toolbox, RViz, Nav2 navigation, and the pose relay.
 
+Save the map into the shared `maps` package by running this from `f1tenth_ws` while mapping is running, then rebuild that package:
+
+```bash
+ros2 run nav2_map_server map_saver_cli -f src/maps/map_$(date +%Y%m%d_%H%M%S)
+colcon build --packages-select maps
+```
+
 ### Localization
 
 ```bash
-ros2 launch localization mapping.launch.py mode:=localization map_file:=maps/map_1761949489.yaml
+ros2 launch localization mapping.launch.py mode:=localization map_file:=map_1761949489
 ```
 
-`map_file` accepts either an absolute path or a path relative to this package.
+`map_file` accepts a map name from `f1tenth_ws/src/maps`, or an absolute or current-directory-relative path to a map YAML.
 
 This starts `nav2_map_server`, `nav2_amcl`, RViz, and the pose relay.
 

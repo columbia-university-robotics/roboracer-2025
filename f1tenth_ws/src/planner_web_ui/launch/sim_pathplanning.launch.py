@@ -16,8 +16,8 @@ def generate_launch_description():
         [
             DeclareLaunchArgument(
                 "map",
-                default_value="maps/levine",
-                description="Simulator map path or built-in gym track name.",
+                default_value="levine",
+                description="Map name from the maps package, map YAML path, or built-in gym track name.",
             ),
             DeclareLaunchArgument(
                 "planner_config",

@@ -21,11 +21,13 @@ Today that means:
 f1tenth_ws/src/
   f1tenth_system/   # vendor, driver, bringup, teleop, and hardware stack
   localization/     # mapping and map-frame localization output
+  maps/             # every map, for both the real car and the simulator
   planning/         # shared planner and path follower
   planner_web_ui/   # shared lightweight browser UI for planning
 
 sim_ws/src/
   f1tenth_gym_ros/  # simulator bridge and simulator-specific launch/config
+  maps              # symlink to ../../f1tenth_ws/src/maps
   planning          # symlink to ../../f1tenth_ws/src/planning
   planner_web_ui    # symlink to ../../f1tenth_ws/src/planner_web_ui
 ```
@@ -42,6 +44,12 @@ sim_ws/src/
 These packages bring up the real car, publish raw sensors, and accept low-level drive commands.
 
 `localization`, `planning`, and `planner_web_ui` are team-owned autonomy packages. They sit beside `f1tenth_system` because they are consumers of the hardware stack, not part of the hardware stack itself.
+
+## Maps
+
+All maps live in `f1tenth_ws/src/maps`. A map is a YAML file plus the image it names; a simulator track can also have `<name>_centerline.csv` and `<name>_raceline.csv` beside it. Refer to a map by its file name without `.yaml`, such as `levine`, `Spielberg` or `map_20261206_163518`. The simulator (`--map`, `map_path:=`) and real-car localization (`--map`, `map_file:=`) both accept a name or a path to a map YAML. When no map has the name, the simulator downloads the built-in `f1tenth_gym` track of that name.
+
+To add a map, put its files in `f1tenth_ws/src/maps` and rebuild the `maps` package. The `scripts/pathplanning_*.sh` scripts rebuild it unless you pass `--no-build`. The [localization README](f1tenth_ws/src/localization/README.md) shows how to save a SLAM map there. To drive a map in the simulator, give it a start pose under `map_start_poses` in `sim_ws/src/f1tenth_gym_ros/config/sim.yaml`; otherwise the car starts at Levine's `(-12, 0)`, which is usually off the map.
 
 ## Standard autonomy interfaces
 
@@ -130,7 +138,7 @@ Run map-based localization on the real car:
 cd ~/Desktop/f1tenth_ws
 source /opt/ros/humble/setup.bash
 source install/setup.bash
-ros2 launch localization mapping.launch.py mode:=localization map_file:=maps/map_1761949489.yaml
+ros2 launch localization mapping.launch.py mode:=localization map_file:=map_1761949489
 ```
 
 Run the simulator:
@@ -177,7 +185,7 @@ to the `layoutId` value in the Foxglove address bar.
 Run the same lightweight UI against the real-car localization/planning stack:
 
 ```bash
-./scripts/pathplanning_real.sh --map f1tenth_ws/src/localization/maps/map_1761949489.yaml
+./scripts/pathplanning_real.sh --map map_1761949489
 ```
 
 Both scripts:

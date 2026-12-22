@@ -11,7 +11,7 @@ print_usage() {
 Usage: ./scripts/pathplanning_sim.sh --map <map> [options]
 
 Options:
-  --map <map>              Simulator map path or built-in track name.
+  --map <map>              Map name from f1tenth_ws/src/maps, a map YAML path, or a built-in gym track name.
   --planner-config <file>  Optional planner YAML override.
   --runtime <mode>         Choose `auto`, `native`, or `docker` runtime.
   --no-build               Skip colcon build before launch.
@@ -89,7 +89,7 @@ SIM_GYM_INSTALL_COMMAND="python -m pip install -U pip >/dev/null && python -m pi
 SIM_PREPARE_COMMAND="if [[ ! -d $(quote_for_bash "$SIM_VENV_ROOT") ]]; then python3 -m venv --system-site-packages $(quote_for_bash "$SIM_VENV_ROOT"); fi"
 SIM_PREPARE_COMMAND+=" && ${SIM_VENV_ACTIVATE_COMMAND}"
 SIM_PREPARE_COMMAND+=" && if ! python -m pip show f1tenth_gym >/dev/null 2>&1; then ${SIM_GYM_INSTALL_COMMAND}; fi"
-BUILD_COMMAND="colcon build --packages-select f1tenth_gym_ros planning planner_web_ui"
+BUILD_COMMAND="colcon build --packages-select maps f1tenth_gym_ros planning planner_web_ui"
 # Run the launch file in the venv too: the system ros2 shebang cannot import gym tracks.
 LAUNCH_COMMAND="python3 \"\$(command -v ros2)\" launch planner_web_ui sim_pathplanning.launch.py map:=$(quote_for_bash "$(runtime_path "$MAP")") web_port:=8081"
 LAUNCH_COMMAND+=" pose_adapter:=$(quote_for_bash "${SIM_WORKSPACE_ROOT}/roboracer-start/sim_pose_adapter.py")"

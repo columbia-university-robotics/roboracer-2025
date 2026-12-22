@@ -52,20 +52,21 @@ def _resolve_yaml_path(base_path: pathlib.Path) -> pathlib.Path:
     return base_path.with_suffix('.yaml')
 
 
-def _resolve_map_yaml_path(map_path: str, package_share: str) -> pathlib.Path:
-    if map_path.startswith(('/', '\\')):
-        return _resolve_yaml_path(pathlib.Path(map_path))
-    if '/' in map_path or '\\' in map_path:
-        return _resolve_yaml_path(pathlib.Path(package_share) / map_path)
-    try:
-        from f1tenth_gym.envs.track.utils import find_track_dir
-        track_dir = find_track_dir(map_path)
-        yaml_path = track_dir / f"{track_dir.stem}.yaml"
-        if not yaml_path.exists():
-            yaml_path = track_dir / f"{track_dir.stem}_map.yaml"
-        return yaml_path
-    except Exception:
-        return _resolve_yaml_path(pathlib.Path(package_share) / 'maps' / map_path)
+def _resolve_map_yaml_path(map_path: str) -> pathlib.Path | None:
+    path = pathlib.Path(map_path)
+    if not path.is_absolute():
+        path = pathlib.Path(get_package_share_directory('maps')) / path
+    yaml_path = _resolve_yaml_path(path)
+    return yaml_path if yaml_path.exists() else None
+
+
+def _gym_track_yaml_path(track_name: str) -> pathlib.Path:
+    from f1tenth_gym.envs.track.utils import find_track_dir
+    track_dir = find_track_dir(track_name)
+    yaml_path = track_dir / f"{track_dir.stem}.yaml"
+    if not yaml_path.exists():
+        yaml_path = track_dir / f"{track_dir.stem}_map.yaml"
+    return yaml_path
 
 def _launch_setup(context, *args, **kwargs):
     # The number of cars decides how many robot_state_publishers to spawn, and
@@ -86,15 +87,15 @@ def _launch_setup(context, *args, **kwargs):
     scale = bridge_config['scale']
     map_path = LaunchConfiguration('map_path').perform(context)  # command line wins
     map_path = map_path.strip() or bridge_config['map_path']
-    map_yaml_path = _resolve_map_yaml_path(map_path, package_share)
+    map_yaml_path = _resolve_map_yaml_path(map_path)
+    if map_yaml_path is None:
+        # Not in the maps package: a built-in gym track, which the bridge also loads by name.
+        map_yaml_path = _gym_track_yaml_path(map_path)
     start = bridge_config.get('map_start_poses', {}).get(map_yaml_path.stem)
     start_params = {}
     if start is not None:
         x, y, yaw = start
         start_params = {'sx': x * scale, 'sy': y * scale, 'stheta': yaw}
-    if map_yaml_path.parent == pathlib.Path(package_share) / 'maps':
-        # A packaged fallback (e.g. levine_obs) isn't a downloadable gym track.
-        map_path = str(map_yaml_path)
     start_foxglove_bridge = IfCondition(LaunchConfiguration('start_foxglove_bridge')).evaluate(context)
 
     bridge_node = Node(
@@ -304,7 +305,7 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'map_path',
             default_value='',
-            description='Map yaml path or built-in track name. Empty takes it from the sim config.',
+            description='Map name from the maps package, map yaml path, or built-in gym track name. Empty takes it from the sim config.',
         )
     )
     ld.add_action(

@@ -10,7 +10,7 @@ Usage:
     ros2 launch localization mapping.launch.py mode:=mapping
   
   Localization mode:
-    ros2 launch localization mapping.launch.py mode:=localization map_file:=/path/to/map.yaml
+    ros2 launch localization mapping.launch.py mode:=localization map_file:=map_1761949489
 """
 
 import os
@@ -28,26 +28,24 @@ def package_root() -> Path:
     return Path(get_package_share_directory("localization"))
 
 
+def maps_root() -> Path:
+    return Path(get_package_share_directory("maps"))
+
+
 def find_map_files() -> list[str]:
-    """Search for map files in the package's maps directory."""
-    maps_dir = package_root() / "maps"
-    if not maps_dir.exists():
-        return []
-    return sorted(str(path) for path in maps_dir.glob("*.yaml"))
+    """List the map names in the maps package."""
+    return sorted(path.stem for path in maps_root().glob("*.yaml"))
 
 
 def resolve_map_file(map_file: str) -> Path:
-    """Resolve absolute or package-relative map YAML paths."""
+    """Resolve a map name from the maps package, or an absolute or cwd-relative YAML path."""
     candidate = Path(map_file).expanduser()
+    if not candidate.suffix:
+        candidate = candidate.with_suffix(".yaml")
     if candidate.is_absolute():
         return candidate
 
-    search_roots = (
-        Path.cwd(),
-        package_root(),
-        package_root() / "maps",
-    )
-    for root in search_roots:
+    for root in (Path.cwd(), maps_root()):
         resolved = root / candidate
         if resolved.exists():
             return resolved
@@ -129,7 +127,7 @@ def generate_launch_description_from_context(context):
             error_msg += 'Available maps found:\n'
             for m in available_maps:
                 error_msg += f'  - {m}\n'
-            error_msg += '\nUsage: ros2 launch localization mapping.launch.py mode:=localization map_file:=<path_to_map.yaml>'
+            error_msg += '\nUsage: ros2 launch localization mapping.launch.py mode:=localization map_file:=<map name or map.yaml path>'
             nodes_to_launch.append(LogInfo(msg=error_msg))
             return nodes_to_launch
 
@@ -222,7 +220,7 @@ def generate_launch_description():
     map_file_arg = DeclareLaunchArgument(
         'map_file',
         default_value='',
-        description='Map YAML file for localization mode. Accepts an absolute path or a path relative to the localization package.'
+        description='Map for localization mode: a map name from the maps package, or an absolute or cwd-relative map YAML path.'
     )
     enable_rviz_arg = DeclareLaunchArgument(
         'enable_rviz',

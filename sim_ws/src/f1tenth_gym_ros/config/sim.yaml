@@ -48,7 +48,7 @@ bridge:
     scan_angle_max: 135.0 # 135°
 
     # map parameters
-    map_path: 'maps/levine'
+    map_path: 'levine'
     map_img_ext: '.png'
 
     # car parameters and scale
@@ -71,6 +71,8 @@ bridge:
     # Spielberg's centerline starts at the origin and heads southwest.
     map_start_poses:
       Spielberg: [0.0, 0.0, -2.878985]
+      # (0, 0) is off this map, so start mid-hallway, facing down its long stretch.
+      map_20261206_163518: [35.58, -31.83, -2.233]
 
     # Poses for 3 opponents below; add sx4/sy4/stheta4 and so on to race more.
 
